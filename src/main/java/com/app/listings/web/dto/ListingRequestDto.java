@@ -9,9 +9,10 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
- * REQUEST (input) DTO for creating and updating a listing.
+ * Represents the V1 input contract for creating and updating a listing.
  *
- * Defines the V1 input fields and their validation rules.
+ * Validates client input and prevents clients from assigning
+ * server-managed attributes such as id, owner and creationDate.
  */
 public class ListingRequestDto {
 
@@ -31,6 +32,11 @@ public class ListingRequestDto {
     @NotNull
     private Category category;
 
+    /**
+     * Optional visibility flag.
+     * A null value preserves the existing state during an update.
+     * New listings are always active.
+     */
     private Boolean active;
 
     // ------------- Constructor -------------------
