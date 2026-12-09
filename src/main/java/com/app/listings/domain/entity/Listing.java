@@ -48,7 +48,7 @@ public class Listing {
     @JoinColumn(name = "user_id", nullable = false)
     private User owner;
 
-    protected Listing() {
+    public Listing() {
     }
 
     public Long getId() {
