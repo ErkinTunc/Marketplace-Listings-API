@@ -1,7 +1,10 @@
 package com.app.listings.application.service;
 
 import com.app.listings.domain.entity.Listing;
+import com.app.listings.domain.exception.ResourceNotFoundException;
+import com.app.listings.domain.repository.ListingRepository;
 import org.springframework.stereotype.Service;
+
 
 /**
  * ListingService implementation.
@@ -11,6 +14,12 @@ import org.springframework.stereotype.Service;
 @Service
 public class ListingServiceImpl implements ListingService {
 
+    private final ListingRepository listingRepository;
+
+    public ListingServiceImpl(ListingRepository listingRepository) {
+        this.listingRepository = listingRepository;
+    }
+
     @Override
     public Listing create(Long ownerId, Object dto) {
         throw new UnsupportedOperationException("Not implemented yet");
@@ -18,7 +27,10 @@ public class ListingServiceImpl implements ListingService {
 
     @Override
     public Listing findById(Long id, Long requestingUserId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return listingRepository.findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException(
+                "Listing with id " + id + " not found"
+            ));
     }
 
     @Override
