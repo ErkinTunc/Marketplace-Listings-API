@@ -2,6 +2,7 @@ package com.app.listings.web.controller;
 
 import com.app.listings.web.dto.ListingRequestDto;
 import com.app.listings.web.dto.ListingResponseDto;
+import com.app.listings.application.service.ListingService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,7 +25,11 @@ import java.util.List;
 @RequestMapping("/listings")
 public class ListingController {
 
-    /* TODO: inject the listing service + the current-user service */
+    private final ListingService listingService;
+
+    public ListingController(ListingService listingService) {
+        this.listingService = listingService;
+    }
 
     @PostMapping
     @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
@@ -40,7 +45,9 @@ public class ListingController {
 
     @GetMapping("/{id}")
     public ListingResponseDto get(@PathVariable Long id) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        return ListingResponseDto.from(
+            listingService.findById(id, null)
+        );
     }
 
     @PutMapping("/{id}")
