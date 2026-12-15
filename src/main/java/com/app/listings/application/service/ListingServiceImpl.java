@@ -25,6 +25,10 @@ import java.time.temporal.ChronoUnit;
 
 import com.app.listings.web.dto.ListingV2RequestDto;
 
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.data.domain.PageImpl;
+
 /**
  * ListingService implementation.
  * To be completed according to exercise.md (Steps 2-3 - CRUD & security,
@@ -138,6 +142,48 @@ public class ListingServiceImpl implements ListingService {
                 pageable);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Listing> searchNearby(Category category, BigDecimal maxPrice, Long requestingUserId, double latitude, double longitude, int radius, Pageable pageable) {
+
+        List<Listing> listings = listingRepository.search(
+                category, maxPrice, requestingUserId, Pageable.unpaged()
+        ).getContent();
+
+        List<Listing> nearbyListings = new ArrayList<>();
+
+        for (Listing listing : listings) {
+            if (listing.getLatitude() == null || listing.getLongitude() == null) {
+                continue;
+            }
+
+            double distance = calculateDistance(
+                    latitude, longitude,
+                   listing.getLatitude(), listing.getLongitude()
+            );
+
+            if (distance <= radius) {
+                nearbyListings.add(listing);
+            }
+        }
+
+        nearbyListings.sort((first, second) ->
+                Double.compare(
+                        calculateDistance(latitude, longitude, first.getLatitude(), first.getLongitude()),
+                        calculateDistance(latitude, longitude, second.getLatitude(), second.getLongitude())
+                )
+        );
+
+        if (pageable.isUnpaged()) {
+            return new PageImpl<>(nearbyListings);
+        }
+
+        int start = (int) Math.min(pageable.getOffset(), nearbyListings.size());
+        int end = Math.min(start + pageable.getPageSize(), nearbyListings.size());
+
+        return new PageImpl<>(nearbyListings.subList(start, end), pageable, nearbyListings.size());
+    }
+
     /**
      * Retrieves a listing visible to the requesting user.
      *
@@ -243,5 +289,20 @@ public class ListingServiceImpl implements ListingService {
     private boolean isOwner(Listing listing, Long requestingUserId) {
         return requestingUserId != null
                 && requestingUserId.equals(listing.getOwner().getId());
+    }
+
+    private double calculateDistance(double lat1, double lon1, double lat2, double lon2) {
+        double earthRadius = 6371.0;
+
+        double latDistance = Math.toRadians(lat2 - lat1);
+        double lonDistance = Math.toRadians(lon2 - lon1);
+
+        double a = Math.sin(latDistance / 2) * Math.sin(latDistance / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(lonDistance / 2) * Math.sin(lonDistance / 2);
+
+        double c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+        return earthRadius * c;
     }
 }

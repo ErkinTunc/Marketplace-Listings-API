@@ -49,6 +49,8 @@ public interface ListingService {
      */
     Page<Listing> list(Category category, BigDecimal maxPrice, Long requestingUserId, Pageable pageable);
 
+    Page<Listing> searchNearby(Category category, BigDecimal maxPrice, Long requestingUserId, double latitude, double longitude, int radius, Pageable pageable);
+    
     Listing findById(Long id, Long requestingUserId);
 
     Listing update(Long id, Long requestingUserId, ListingRequestDto dto);
