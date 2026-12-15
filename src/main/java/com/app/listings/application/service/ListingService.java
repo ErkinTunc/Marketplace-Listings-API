@@ -28,7 +28,7 @@ public interface ListingService {
 
     Listing findById(Long id, Long requestingUserId);
 
-    void update(Long id, Long requestingUserId, Object dto);
+    Listing update(Long id, Long requestingUserId, ListingRequestDto dto);
 
     void delete(Long id, Long requestingUserId);
 }

@@ -5,7 +5,6 @@ import com.app.listings.web.dto.ListingResponseDto;
 import com.app.listings.application.service.ListingService;
 import org.springframework.web.bind.annotation.*;
 
-import com.app.listings.application.service.ListingService;
 import com.app.listings.application.service.UserService;
 import com.app.listings.domain.entity.Listing;
 
@@ -14,6 +13,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.http.HttpStatus;
 
 import java.net.URI;
 
@@ -96,12 +96,22 @@ public class ListingController {
     }
 
     @PutMapping("/{id}")
-    public ListingResponseDto update(@PathVariable Long id, @RequestBody ListingRequestDto request) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    public ListingResponseDto update(
+            @PathVariable Long id,
+            @Valid @RequestBody ListingRequestDto request,
+            Authentication authentication) {
+
+        Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
+
+        Listing listing = listingService.update(id, requestingUserId, request);
+
+        return ListingResponseDto.from(listing);
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, Authentication authentication) {
+        Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
+        listingService.delete(id, requestingUserId);
     }
 }

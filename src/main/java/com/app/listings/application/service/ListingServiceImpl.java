@@ -74,12 +74,27 @@ public class ListingServiceImpl implements ListingService {
     }
 
     @Override
-    public void update(Long id, Long requestingUserId, Object dto) {
-        throw new UnsupportedOperationException("Not implemented yet");
+    @Transactional
+    public Listing update(Long id, Long requestingUserId, ListingRequestDto dto) {
+
+        Listing listing = findById(id, requestingUserId);
+
+        listing.withTitle(dto.getTitle())
+                .withDescription(dto.getDescription())
+                .withPrice(dto.getPrice())
+                .withCategory(dto.getCategory());
+
+        if (dto.getActive() != null) {
+            listing.withActive(dto.getActive());
+        }
+
+        return listingRepository.save(listing);
     }
 
     @Override
+    @Transactional
     public void delete(Long id, Long requestingUserId) {
-        throw new UnsupportedOperationException("Not implemented yet");
+        findById(id, requestingUserId);
+        listingRepository.deleteById(id);
     }
 }
