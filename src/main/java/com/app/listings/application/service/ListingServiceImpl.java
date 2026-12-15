@@ -23,6 +23,8 @@ import com.app.listings.domain.entity.User;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import com.app.listings.web.dto.ListingV2RequestDto;
+
 /**
  * ListingService implementation.
  * To be completed according to exercise.md (Steps 2-3 - CRUD & security,
@@ -79,6 +81,37 @@ public class ListingServiceImpl implements ListingService {
                 .withOwner(owner)
                 .withCreationDate(Instant.now().truncatedTo(ChronoUnit.MICROS))
                 .withActive(true);
+
+        Listing savedListing = listingRepository.save(listing);
+
+        creationCounter.increment();
+
+        return savedListing;
+    }
+
+    @Override
+    @Transactional
+    public Listing createV2(Long ownerId, ListingV2RequestDto dto) {
+
+        User owner = userRepository.findById(ownerId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User with id " + ownerId + " not found"));
+
+        Listing listing = new Listing()
+                .withTitle(dto.getTitle())
+                .withDescription(dto.getDescription())
+                .withPrice(dto.getPrice())
+                .withCategory(dto.getCategory())
+                .withOwner(owner)
+                .withCreationDate(Instant.now().truncatedTo(ChronoUnit.MICROS))
+                .withActive(true)
+                .withNegotiable(dto.getNegotiable())
+                .withStreetAddress(dto.getStreetAddress())
+                .withCity(dto.getCity())
+                .withPostalCode(dto.getPostalCode())
+                .withCountry(dto.getCountry())
+                .withLatitude(dto.getLatitude())
+                .withLongitude(dto.getLongitude());
 
         Listing savedListing = listingRepository.save(listing);
 
@@ -152,6 +185,34 @@ public class ListingServiceImpl implements ListingService {
         if (dto.getActive() != null) {
             listing.withActive(dto.getActive());
         }
+
+        return listingRepository.save(listing);
+    }
+
+    @Override
+    @Transactional
+    public Listing updateV2(
+            Long id,
+            Long requestingUserId,
+            ListingV2RequestDto dto) {
+
+        Listing listing = findById(id, requestingUserId);
+
+        if (!isOwner(listing, requestingUserId)) {
+            throw new AccessDeniedException("Only the owner can update this listing");
+        }
+
+        listing.withTitle(dto.getTitle())
+                .withDescription(dto.getDescription())
+                .withPrice(dto.getPrice())
+                .withCategory(dto.getCategory())
+                .withNegotiable(dto.getNegotiable())
+                .withStreetAddress(dto.getStreetAddress())
+                .withCity(dto.getCity())
+                .withPostalCode(dto.getPostalCode())
+                .withCountry(dto.getCountry())
+                .withLatitude(dto.getLatitude())
+                .withLongitude(dto.getLongitude());
 
         return listingRepository.save(listing);
     }
