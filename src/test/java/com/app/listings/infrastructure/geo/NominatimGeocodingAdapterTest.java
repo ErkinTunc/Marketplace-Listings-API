@@ -66,7 +66,12 @@ class NominatimGeocodingAdapterTest {
     @DisplayName("Returns coordinates when the address is found")
     void shouldReturnCoordinates() {
         respond(HttpStatus.OK, """
-                [{"lat":"48.8566","lon":"2.3522"}]
+                [{
+                    "place_id": 78,
+                    "lat": "48.8566",
+                    "lon": "2.3522",
+                    "display_name": "Paris, France"
+                }]
                 """);
 
         var result = adapter.geocode("Paris, France");
@@ -108,7 +113,7 @@ class NominatimGeocodingAdapterTest {
      * Configures a controlled HTTP response for the test.
      *
      * @param status the HTTP response status
-     * @param body the JSON response body
+     * @param body   the JSON response body
      */
     private void respond(HttpStatus status, String body) {
         server.createContext(SEARCH_PATH, exchange -> {
