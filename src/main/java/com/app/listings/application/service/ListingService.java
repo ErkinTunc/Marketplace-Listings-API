@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 
 import com.app.listings.domain.entity.Listing;
 import com.app.listings.web.dto.ListingRequestDto;
+import com.app.listings.web.dto.ListingV2RequestDto;
 
 /**
  * Listing service - application port.
@@ -33,6 +34,11 @@ public interface ListingService {
     Listing create(Long ownerId, ListingRequestDto dto);
 
     /**
+    * Creates a listing using the V2 request contract.
+    */
+    Listing createV2(Long ownerId, ListingV2RequestDto dto);
+
+    /**
      * Returns a page of listings visible to the requesting user.
      *
      * @param category         the optional category filter
@@ -47,5 +53,10 @@ public interface ListingService {
 
     Listing update(Long id, Long requestingUserId, ListingRequestDto dto);
 
+    /**
+     * Updates a listing using the V2 request contract.
+    */
+    Listing updateV2(Long id, Long requestingUserId, ListingV2RequestDto dto);
+    
     void delete(Long id, Long requestingUserId);
 }
