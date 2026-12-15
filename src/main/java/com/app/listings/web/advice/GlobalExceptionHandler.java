@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.web.accept.InvalidApiVersionException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -99,6 +100,20 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 ex.getMessage());
     }
 
+    /**
+     * Maps invalid API versions to HTTP 400 with the available versions.
+     */
+    @ExceptionHandler(InvalidApiVersionException.class)
+    public ProblemDetail handleInvalidApiVersion(InvalidApiVersionException ex) {
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                ex.getMessage());
+
+        problem.setProperty("availableVersions", new String[]{"V1", "V2"});
+
+        return problem;
+    }
     // ------------- Fallback Exception Handler -------------------
 
     /**

@@ -1,7 +1,10 @@
 package com.app.listings.config;
 
+import java.time.ZonedDateTime;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.accept.StandardApiVersionDeprecationHandler;
+import org.springframework.web.servlet.config.annotation.ApiVersionConfigurer;
 
 /**
  * API VERSIONING configuration (native Spring mechanism).
@@ -21,5 +24,22 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class ApiVersioningConfig implements WebMvcConfigurer {
 
-    // TODO (Step 6): override configureApiVersioning(ApiVersionConfigurer).
+    @Override
+    public void configureApiVersioning(ApiVersionConfigurer configurer) {
+
+        StandardApiVersionDeprecationHandler deprecationHandler =
+                new StandardApiVersionDeprecationHandler();
+
+        deprecationHandler.configureVersion("1")
+                .setDeprecationDate(
+                        ZonedDateTime.parse("2026-01-01T00:00:00Z"))
+                .setSunsetDate(
+                        ZonedDateTime.parse("2027-01-01T00:00:00Z"));
+
+        configurer
+                .useQueryParam("version")
+                .addSupportedVersions("1", "2")
+                .setDefaultVersion("1")
+                .setDeprecationHandler(deprecationHandler);
+    }
 }
