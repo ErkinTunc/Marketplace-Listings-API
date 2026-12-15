@@ -68,7 +68,7 @@ public class ListingController {
      * @param authentication the authenticated user identity
      * @return the created listing with HTTP 201 and a Location header
      */
-    @PostMapping
+    @PostMapping(version = "1+")
     public ResponseEntity<ListingResponseDto> create(
             @Valid @RequestBody ListingRequestDto request,
             Authentication authentication) {
@@ -97,7 +97,7 @@ public class ListingController {
      * @param pageable the pagination and sorting parameters
      * @return a page of public listing DTOs
      */
-    @GetMapping
+    @GetMapping(version = "1+")
     public Page<ListingResponseDto> list(
             @RequestParam(required = false) Category category,
             @RequestParam(required = false) BigDecimal maxPrice,
@@ -117,7 +117,7 @@ public class ListingController {
      * Returns a listing if it is visible to the requesting user.
      * Anonymous callers are represented by a null user identifier.
      */
-    @GetMapping("/{id}")
+    @GetMapping(path = "/{id}", version = "1+")
     public ListingResponseDto get(
             @PathVariable Long id,
             Authentication authentication) {
@@ -130,7 +130,7 @@ public class ListingController {
                 listingService.findById(id, requestingUserId));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(path = "/{id}", version = "1+")
     public ListingResponseDto update(
             @PathVariable Long id,
             @Valid @RequestBody ListingRequestDto request,
@@ -143,7 +143,7 @@ public class ListingController {
         return ListingResponseDto.from(listing);
     }
 
-    @DeleteMapping("/{id}")
+    @DeleteMapping(path = "/{id}", version = "1+")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id, Authentication authentication) {
         Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
