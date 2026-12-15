@@ -10,8 +10,6 @@
 # =====================================================================
 databaseChangeLog:
 
-databaseChangeLog:
-
   - include:
       file: classpath:db/changelog/v1.0-init.yaml
 
