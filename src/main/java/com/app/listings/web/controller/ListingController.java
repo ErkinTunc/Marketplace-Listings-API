@@ -15,9 +15,15 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.springframework.http.HttpStatus;
 
-import java.net.URI;
+import com.app.listings.domain.Category;
 
-import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+
+import java.math.BigDecimal;
+
+import java.net.URI;
 
 /**
  * LISTINGS controller - base version (before versioning).
@@ -83,16 +89,28 @@ public class ListingController {
                 .body(ListingResponseDto.from(listing));
     }
 
+    /**
+     * Returns a paginated collection of listings with optional filters.
+     *
+     * @param category the optional category filter
+     * @param maxPrice the inclusive maximum price
+     * @param pageable the pagination and sorting parameters
+     * @return a page of public listing DTOs
+     */
     @GetMapping
-    public List<ListingResponseDto> list() {
-        throw new UnsupportedOperationException("Not implemented yet");
+    public Page<ListingResponseDto> list(
+            @RequestParam(required = false) Category category,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+
+        return listingService.list(category, maxPrice, pageable)
+                .map(ListingResponseDto::from);
     }
 
     @GetMapping("/{id}")
     public ListingResponseDto get(@PathVariable Long id) {
         return ListingResponseDto.from(
-            listingService.findById(id, null)
-        );
+                listingService.findById(id, null));
     }
 
     @PutMapping("/{id}")
