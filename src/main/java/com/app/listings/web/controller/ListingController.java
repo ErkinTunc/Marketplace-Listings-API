@@ -101,16 +101,33 @@ public class ListingController {
     public Page<ListingResponseDto> list(
             @RequestParam(required = false) Category category,
             @RequestParam(required = false) BigDecimal maxPrice,
-            @PageableDefault(size = 20, sort = "id") Pageable pageable) {
+            @PageableDefault(size = 20, sort = "id") Pageable pageable,
+            Authentication authentication) {
 
-        return listingService.list(category, maxPrice, pageable)
+        Long requestingUserId = authentication == null
+                ? null
+                : userService.findByEmail(authentication.getName()).getId();
+
+        return listingService
+                .list(category, maxPrice, requestingUserId, pageable)
                 .map(ListingResponseDto::from);
     }
 
+    /**
+     * Returns a listing if it is visible to the requesting user.
+     * Anonymous callers are represented by a null user identifier.
+     */
     @GetMapping("/{id}")
-    public ListingResponseDto get(@PathVariable Long id) {
+    public ListingResponseDto get(
+            @PathVariable Long id,
+            Authentication authentication) {
+
+        Long requestingUserId = authentication == null
+                ? null
+                : userService.findByEmail(authentication.getName()).getId();
+
         return ListingResponseDto.from(
-                listingService.findById(id, null));
+                listingService.findById(id, requestingUserId));
     }
 
     @PutMapping("/{id}")

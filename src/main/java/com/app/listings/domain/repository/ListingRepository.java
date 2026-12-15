@@ -17,23 +17,26 @@ import java.math.BigDecimal;
 public interface ListingRepository extends JpaRepository<Listing, Long> {
 
     /**
-     * Searches listings using optional category and price filters.
+     * Searches listings visible to the requesting user.
      *
-     * Filtering and pagination are performed by the database
-     * to avoid loading the entire table into memory.
+     * Hidden listings are only visible to their owner.
+     * Filtering is applied before pagination.
      *
-     * @param category the category filter, or null
-     * @param maxPrice the inclusive maximum price, or null
-     * @param pageable the pagination parameters
-     * @return a page of matching listings
+     * @param category         the optional category filter
+     * @param maxPrice         the inclusive maximum price
+     * @param requestingUserId the caller ID, or null for anonymous users
+     * @param pageable         the pagination parameters
+     * @return a page of visible matching listings
      */
     @Query("""
             SELECT l FROM Listing l
             WHERE (:category IS NULL OR l.category = :category)
             AND (:maxPrice IS NULL OR l.price <= :maxPrice)
+            AND (l.active = true OR l.owner.id = :requestingUserId)
             """)
     Page<Listing> search(
             @Param("category") Category category,
             @Param("maxPrice") BigDecimal maxPrice,
+            @Param("requestingUserId") Long requestingUserId,
             Pageable pageable);
 }

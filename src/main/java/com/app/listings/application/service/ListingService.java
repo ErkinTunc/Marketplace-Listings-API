@@ -33,14 +33,15 @@ public interface ListingService {
     Listing create(Long ownerId, ListingRequestDto dto);
 
     /**
-     * Returns a page of listings matching the optional search filters.
+     * Returns a page of listings visible to the requesting user.
      *
-     * @param category the category filter, or null
-     * @param maxPrice the inclusive maximum price, or null
-     * @param pageable the pagination parameters
-     * @return a page of matching listings
+     * @param category         the optional category filter
+     * @param maxPrice         the inclusive maximum price
+     * @param requestingUserId the caller ID, or null for anonymous users
+     * @param pageable         the pagination parameters
+     * @return a page of visible listings
      */
-    Page<Listing> list(Category category, BigDecimal maxPrice, Pageable pageable);
+    Page<Listing> list(Category category, BigDecimal maxPrice, Long requestingUserId, Pageable pageable);
 
     Listing findById(Long id, Long requestingUserId);
 
