@@ -1,5 +1,11 @@
 package com.app.listings.application.service;
 
+import java.math.BigDecimal;
+
+import com.app.listings.domain.Category;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import com.app.listings.domain.entity.Listing;
 import com.app.listings.web.dto.ListingRequestDto;
 
@@ -25,6 +31,16 @@ public interface ListingService {
      * @return the persisted listing
      */
     Listing create(Long ownerId, ListingRequestDto dto);
+
+    /**
+     * Returns a page of listings matching the optional search filters.
+     *
+     * @param category the category filter, or null
+     * @param maxPrice the inclusive maximum price, or null
+     * @param pageable the pagination parameters
+     * @return a page of matching listings
+     */
+    Page<Listing> list(Category category, BigDecimal maxPrice, Pageable pageable);
 
     Listing findById(Long id, Long requestingUserId);
 

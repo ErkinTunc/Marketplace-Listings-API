@@ -9,6 +9,11 @@ import com.app.listings.web.dto.ListingRequestDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.app.listings.domain.Category;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import java.math.BigDecimal;
+
 import com.app.listings.domain.entity.User;
 
 import java.time.Instant;
@@ -65,6 +70,20 @@ public class ListingServiceImpl implements ListingService {
                 .withActive(true);
 
         return listingRepository.save(listing);
+    }
+
+    /**
+     * Retrieves matching listings using database-level filtering
+     * and pagination without modifying persisted data.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Page<Listing> list(
+            Category category,
+            BigDecimal maxPrice,
+            Pageable pageable) {
+
+        return listingRepository.search(category, maxPrice, pageable);
     }
 
     @Override
