@@ -19,6 +19,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import jakarta.validation.constraints.Null;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * LISTINGS controller - base version (before versioning).
@@ -106,10 +109,13 @@ public class ListingController {
    */
   @GetMapping(version = "1")
   public Page<ListingResponseDto> list(
-      @RequestParam(required = false) Category category,
-      @RequestParam(required = false) BigDecimal maxPrice,
-      @PageableDefault(size = 20, sort = "id") Pageable pageable,
-      Authentication authentication) {
+        @RequestParam(required = false) Category category,
+        @RequestParam(required = false) BigDecimal maxPrice,
+        @Null @RequestParam(required = false) Double lat,
+        @Null @RequestParam(required = false) Double lng,
+        @Null @RequestParam(required = false) Integer radius,
+        @PageableDefault(size = 20, sort = "id") Pageable pageable,
+        Authentication authentication) {
 
     Long requestingUserId =
         authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
@@ -119,25 +125,50 @@ public class ListingController {
         .map(ListingResponseDto::from);
   }
 
-  @GetMapping(version = "2")
-  public Page<ListingV2ResponseDto> listV2(
-      @RequestParam(required = false) Category category,
-      @RequestParam(required = false) BigDecimal maxPrice,
-      @PageableDefault(size = 20) Pageable pageable,
-      Authentication authentication) {
+    @GetMapping(version = "2")
+    public Page<ListingV2ResponseDto> listV2(
+          @RequestParam(required = false) Category category,
+          @RequestParam(required = false) BigDecimal maxPrice,
+          @RequestParam(required = false) Double lat,
+          @RequestParam(required = false) Double lng,
+          @RequestParam(required = false) Integer radius,
+          @PageableDefault(size = 20) Pageable pageable,
+          Authentication authentication) throws MissingServletRequestParameterException {
 
     Long requestingUserId =
         authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
 
-    return listingService
-        .list(category, maxPrice, requestingUserId, pageable)
-        .map(
-            listing -> {
-              boolean isOwner =
-                  requestingUserId != null && requestingUserId.equals(listing.getOwner().getId());
 
-              return ListingV2ResponseDto.from(listing, isOwner);
-            });
+    if (lat != null || lng != null || radius != null) {
+        if (lat == null) {
+            throw new MissingServletRequestParameterException("lat", "Double");
+        }
+        if (lng == null) {
+            throw new MissingServletRequestParameterException("lng", "Double");
+        }
+        if (radius == null) {
+            throw new MissingServletRequestParameterException("radius", "Integer");
+        }
+
+        if (radius < 1 || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid distance search parameters");
+        }
+    }
+
+    Page<Listing> listings;
+
+    if (lat == null && lng == null && radius == null) {
+        listings = listingService.list(category, maxPrice, requestingUserId, pageable);
+    } else {
+        listings = listingService.searchNearby(category, maxPrice, requestingUserId, lat, lng, radius, pageable);
+    }
+
+    return listings.map(listing -> {
+        boolean isOwner = requestingUserId != null
+                && requestingUserId.equals(listing.getOwner().getId());
+
+        return ListingV2ResponseDto.from(listing, isOwner);
+    });
   }
 
   /**
