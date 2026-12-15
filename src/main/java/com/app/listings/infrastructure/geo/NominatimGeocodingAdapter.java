@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.util.Optional;
 
@@ -27,8 +28,7 @@ public class NominatimGeocodingAdapter implements GeocodingPort {
             @Value("${listings.geo.endpoint}") String endpoint,
             @Value("${listings.geo.timeout-ms}") int timeoutMs) {
 
-        SimpleClientHttpRequestFactory requestFactory =
-                new SimpleClientHttpRequestFactory();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
 
         requestFactory.setConnectTimeout(timeoutMs);
         requestFactory.setReadTimeout(timeoutMs);
@@ -70,9 +70,27 @@ public class NominatimGeocodingAdapter implements GeocodingPort {
 
         NominatimResult result = results[0];
 
-        return Optional.of(new Coordinates(
-                Double.parseDouble(result.lat()),
-                Double.parseDouble(result.lon())));
+        if (result == null || result.lat() == null || result.lon() == null) {
+            throw new RestClientException("Missing geocoding coordinates");
+        }
+
+        try {
+            double latitude = Double.parseDouble(result.lat());
+            double longitude = Double.parseDouble(result.lon());
+
+            if (!Double.isFinite(latitude) || !Double.isFinite(longitude)
+                    || latitude < -90 || latitude > 90
+                    || longitude < -180 || longitude > 180) {
+
+                throw new RestClientException("Invalid geocoding coordinates");
+            }
+
+            return Optional.of(new Coordinates(latitude, longitude));
+
+        } catch (NumberFormatException exception) {
+            throw new RestClientException(
+                    "Invalid geocoding response", exception);
+        }
     }
 
     // ------------- Records -------------------
