@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,12 +24,12 @@ import java.util.Map;
  *
  * PROVIDED:
  * <ul>
- *   <li>inherited from {@link ResponseEntityExceptionHandler}: the Spring MVC
- *       exceptions (400 unreadable body, type mismatch, missing or invalid
- *       parameter, unknown API version; 404 unknown path; 405; 406; 415);</li>
- *   <li>422: bean validation of a request body, with a {@code fields} map;</li>
- *   <li>409: {@link EmailAlreadyExistsException};</li>
- *   <li>500: catch-all for any other exception.</li>
+ * <li>inherited from {@link ResponseEntityExceptionHandler}: the Spring MVC
+ * exceptions (400 unreadable body, type mismatch, missing or invalid
+ * parameter, unknown API version; 404 unknown path; 405; 406; 415);</li>
+ * <li>422: bean validation of a request body, with a {@code fields} map;</li>
+ * <li>409: {@link EmailAlreadyExistsException};</li>
+ * <li>500: catch-all for any other exception.</li>
  * </ul>
  *
  * To be extended with the exceptions of your own code (exercise.md,
@@ -38,32 +39,75 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    /** 422 instead of Spring's default 400, plus one entry per invalid field. */
+    // ------------- Validation Handlers -------------------
+
+    /**
+     * Returns HTTP 422 with validation errors grouped by field.
+     */
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
-            MethodArgumentNotValidException ex, HttpHeaders headers,
-            HttpStatusCode status, WebRequest request) {
+            MethodArgumentNotValidException ex,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNPROCESSABLE_ENTITY, "Invalid request content");
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Invalid request content");
+
         Map<String, String> fields = new LinkedHashMap<>();
+
         ex.getBindingResult().getFieldErrors().forEach(fe ->
                 fields.put(fe.getField(), fe.getDefaultMessage()));
+
         problem.setProperty("fields", fields);
-        return handleExceptionInternal(ex, problem, headers, HttpStatus.UNPROCESSABLE_ENTITY, request);
+
+        return handleExceptionInternal(
+                ex, problem, headers,
+                HttpStatus.UNPROCESSABLE_ENTITY, request);
     }
 
+    // ------------- Specific Exception Handlers -------------------
+
+    /**
+     * Maps duplicate email registrations to HTTP 409.
+     */
     @ExceptionHandler(EmailAlreadyExistsException.class)
     public ProblemDetail handleEmailTaken(EmailAlreadyExistsException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                ex.getMessage());
     }
 
-    @ExceptionHandler(Exception.class)
-    public ProblemDetail handleGeneric(Exception ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, ex.getMessage());
-    }
-
+    /**
+     * Maps missing or inaccessible resources to HTTP 404.
+     */
     @ExceptionHandler(ResourceNotFoundException.class)
     public ProblemDetail handleResourceNotFound(ResourceNotFoundException ex) {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                ex.getMessage());
+    }
+
+    /**
+     * Maps resource-level authorization failures to HTTP 403.
+     */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ProblemDetail handleAccessDenied(AccessDeniedException ex) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                ex.getMessage());
+    }
+
+    // ------------- Fallback Exception Handler -------------------
+
+    /**
+     * Handles unexpected exceptions as HTTP 500.
+     */
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail handleGeneric(Exception ex) {
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                ex.getMessage());
     }
 }

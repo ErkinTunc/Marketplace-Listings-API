@@ -8,6 +8,7 @@ import com.app.listings.web.dto.ListingRequestDto;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.security.access.AccessDeniedException;
 
 import com.app.listings.domain.Category;
 import org.springframework.data.domain.Page;
@@ -73,30 +74,61 @@ public class ListingServiceImpl implements ListingService {
     }
 
     /**
-     * Retrieves matching listings using database-level filtering
-     * and pagination without modifying persisted data.
+     * Applies visibility rules at database level before pagination.
      */
     @Override
     @Transactional(readOnly = true)
     public Page<Listing> list(
             Category category,
             BigDecimal maxPrice,
+            Long requestingUserId,
             Pageable pageable) {
 
-        return listingRepository.search(category, maxPrice, pageable);
+        return listingRepository.search(
+                category,
+                maxPrice,
+                requestingUserId,
+                pageable);
     }
 
+    /**
+     * Retrieves a listing visible to the requesting user.
+     *
+     * Hidden listings are treated as nonexistent for non-owners
+     * to avoid disclosing their existence.
+     */
     @Override
+    @Transactional(readOnly = true)
     public Listing findById(Long id, Long requestingUserId) {
-        return listingRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Listing with id " + id + " not found"));
+
+        Listing listing = listingRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Listing with id " + id + " not found"));
+
+        if (!listing.isActive() && !isOwner(listing, requestingUserId)) {
+            throw new ResourceNotFoundException(
+                    "Listing with id " + id + " not found");
+        }
+
+        return listing;
     }
 
+    /**
+     * Updates a visible listing only when the caller owns it.
+     * An omitted active value preserves the existing state.
+     */
     @Override
     @Transactional
-    public Listing update(Long id, Long requestingUserId, ListingRequestDto dto) {
+    public Listing update(
+            Long id,
+            Long requestingUserId,
+            ListingRequestDto dto) {
 
         Listing listing = findById(id, requestingUserId);
+
+        if (!isOwner(listing, requestingUserId)) {
+            throw new AccessDeniedException("Only the owner can update this listing");
+        }
 
         listing.withTitle(dto.getTitle())
                 .withDescription(dto.getDescription())
@@ -110,10 +142,31 @@ public class ListingServiceImpl implements ListingService {
         return listingRepository.save(listing);
     }
 
+    /**
+     * Deletes a visible listing only when the caller owns it.
+     */
     @Override
     @Transactional
     public void delete(Long id, Long requestingUserId) {
-        findById(id, requestingUserId);
-        listingRepository.deleteById(id);
+
+        Listing listing = findById(id, requestingUserId);
+
+        if (!isOwner(listing, requestingUserId)) {
+            throw new AccessDeniedException(
+                    "Only the owner can delete this listing");
+        }
+
+        listingRepository.delete(listing);
+    }
+
+    // ------------- Private Methods -------------------
+
+    /**
+     * Checks ownership using the authenticated user's identifier.
+     * Anonymous callers cannot own a listing.
+     */
+    private boolean isOwner(Listing listing, Long requestingUserId) {
+        return requestingUserId != null
+                && requestingUserId.equals(listing.getOwner().getId());
     }
 }

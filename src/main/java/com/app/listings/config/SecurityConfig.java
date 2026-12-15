@@ -13,27 +13,31 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.config.Customizer;
+
 /**
  * Basic security — PROVIDED skeleton (see exercise.md Step 1, hint).
  *
  * What this file gives you (so the skeleton boots green on day 1 and the
  * Step 1 wiring work is focused on the controller, not on Security plumbing):
  *
- *  - a `PasswordEncoder` bean (BCrypt, per Step 1).
- *  - a `UserDetailsService` that loads by email from the `UserRepository`
- *    (via the provided `UserService`), so Basic auth already works:
- *    `curl -u alice@test.org:secret123 http://localhost:8080/auth/me` will
- *    return 401 until you have created `alice@test.org` and wired the controller.
- *    That's a good "does Security work?" smoke test the moment you start.
- *  - a `SecurityFilterChain` that exposes `/auth/register`,
- *    `/actuator/**`, `/v3/api-docs/**`, and `/swagger-ui/**` (public)
- *    and requires authentication for the rest. Step 3 refines this.
+ * - a `PasswordEncoder` bean (BCrypt, per Step 1).
+ * - a `UserDetailsService` that loads by email from the `UserRepository`
+ * (via the provided `UserService`), so Basic auth already works:
+ * `curl -u alice@test.org:secret123 http://localhost:8080/auth/me` will
+ * return 401 until you have created `alice@test.org` and wired the controller.
+ * That's a good "does Security work?" smoke test the moment you start.
+ * - a `SecurityFilterChain` that exposes `/auth/register`,
+ * `/actuator/**`, `/v3/api-docs/**`, and `/swagger-ui/**` (public)
+ * and requires authentication for the rest. Step 3 refines this.
  *
  * What the student still does in Step 1 (the only remaining work):
- *  - wire `AuthController` (`/auth/register`, `/auth/me`) to the provided
- *    `UserService` + DTOs — the "wiring" the step is teaching.
- *  - tighten the `SecurityFilterChain` in Step 3 (public read, `SELLER`
- *    write, non-owner `403`).
+ * - wire `AuthController` (`/auth/register`, `/auth/me`) to the provided
+ * `UserService` + DTOs — the "wiring" the step is teaching.
+ * - tighten the `SecurityFilterChain` in Step 3 (public read, `SELLER`
+ * write, non-owner `403`).
  */
 @Configuration
 @EnableWebSecurity
@@ -77,18 +81,52 @@ public class SecurityConfig {
         return provider;
     }
 
+    /**
+     * Configures stateless authentication and endpoint-level authorization.
+     * Resource ownership is enforced by the service layer.
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            DaoAuthenticationProvider daoAuthenticationProvider) throws Exception {
-        http
-            .authenticationProvider(daoAuthenticationProvider)
-            .csrf(csrf -> csrf.disable())
-            .httpBasic(basic -> {})
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/auth/register", "/actuator/**", "/v3/api-docs/**",
-                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
+            DaoAuthenticationProvider daoAuthenticationProvider)
+            throws Exception {
+
+        // Authentication
+        http.authenticationProvider(daoAuthenticationProvider)
+                .csrf(csrf -> csrf.disable())
+                .httpBasic(Customizer.withDefaults());
+
+        // Session management
+        http.sessionManagement(session -> session
+                .sessionCreationPolicy(SessionCreationPolicy.STATELESS));
+
+        // Authorization
+        http.authorizeHttpRequests(auth -> auth
+
+                // Public endpoints
+                .requestMatchers(
+                        "/auth/register",
+                        "/actuator/**",
+                        "/v3/api-docs/**",
+                        "/swagger-ui/**",
+                        "/swagger-ui.html")
+                .permitAll()
+
+                // Public listing reads
+                .requestMatchers(HttpMethod.GET, "/listings", "/listings/**")
+                .permitAll()
+
+                // Seller-only writes
+                .requestMatchers(HttpMethod.POST, "/listings", "/listings/**")
+                .hasRole("SELLER")
+                .requestMatchers(HttpMethod.PUT, "/listings", "/listings/**")
+                .hasRole("SELLER")
+                .requestMatchers(HttpMethod.DELETE, "/listings", "/listings/**")
+                .hasRole("SELLER")
+
+                // Default rule
                 .anyRequest().authenticated());
+
         return http.build();
     }
 }
