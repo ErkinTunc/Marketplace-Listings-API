@@ -1,3 +1,4 @@
+
 package com.app.listings.web.controller;
 
 import com.app.listings.application.service.ListingService;
@@ -11,6 +12,7 @@ import com.app.listings.web.dto.ListingV2ResponseDto;
 import jakarta.validation.Valid;
 import java.math.BigDecimal;
 import java.net.URI;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -23,191 +25,197 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 /**
  * LISTINGS controller - base version (before versioning).
  *
- * <p>To do (exercise.md): - Step 2: wire the five endpoints, pagination (Page) + filters (category,
- * maxPrice), 201 + Location, 204 on delete - Step 3: anonymous reads (caller = null); owner-only
- * and hidden-listing rules are enforced in the service - Step 6: declare each endpoint for version
- * "1" and "2" (query parameter ?version=V1|V2, configured in ApiVersioningConfig), V2 visibility -
+ * <p>
+ * To do (exercise.md): - Step 2: wire the five endpoints, pagination (Page) +
+ * filters (category,
+ * maxPrice), 201 + Location, 204 on delete - Step 3: anonymous reads (caller =
+ * null); owner-only
+ * and hidden-listing rules are enforced in the service - Step 6: declare each
+ * endpoint for version
+ * "1" and "2" (query parameter ?version=V1|V2, configured in
+ * ApiVersioningConfig), V2 visibility -
  * Step 9 (bonus): distance search on the V2 list
  *
- * <p>The response DTO illustrates the domain/DTO separation.
+ * <p>
+ * The response DTO illustrates the domain/DTO separation.
  */
 @RestController
 @RequestMapping("/listings")
 public class ListingController {
 
-  // ----------- Attributes ----------------
+    // ----------- Attributes ----------------
 
-  private final ListingService listingService;
-  private final UserService userService;
+    private final ListingService listingService;
+    private final UserService userService;
 
-  // ------------- Constructor -------------------
+    // ------------- Constructor -------------------
 
-  public ListingController(ListingService listingService, UserService userService) {
-    this.listingService = listingService;
-    this.userService = userService;
-  }
+    public ListingController(ListingService listingService, UserService userService) {
+        this.listingService = listingService;
+        this.userService = userService;
+    }
 
-  // ------------- Public Methods -------------------
+    // ------------- Public Methods -------------------
 
-  /**
-   * Creates a listing for the authenticated seller.
-   *
-   * <p>Resolves the owner from the authenticated identity rather than trusting client-provided
-   * ownership information.
-   *
-   * @param request the validated listing input
-   * @param authentication the authenticated user identity
-   * @return the created listing with HTTP 201 and a Location header
-   */
-  @PostMapping(version = "1")
-  public ResponseEntity<ListingResponseDto> create(
-      @Valid @RequestBody ListingRequestDto request, Authentication authentication) {
+    /**
+     * Creates a listing for the authenticated seller.
+     *
+     * <p>
+     * Resolves the owner from the authenticated identity rather than trusting
+     * client-provided
+     * ownership information.
+     *
+     * @param request        the validated listing input
+     * @param authentication the authenticated user identity
+     * @return the created listing with HTTP 201 and a Location header
+     */
+    @PostMapping(version = "1")
+    public ResponseEntity<ListingResponseDto> create(
+            @Valid @RequestBody ListingRequestDto request, Authentication authentication) {
 
-    String email = authentication.getName();
+        String email = authentication.getName();
 
-    Long ownerId = userService.findByEmail(email).getId();
+        Long ownerId = userService.findByEmail(email).getId();
 
-    Listing listing = listingService.create(ownerId, request);
+        Listing listing = listingService.create(ownerId, request);
 
-    URI location =
-        ServletUriComponentsBuilder.fromCurrentRequestUri()
-            .path("/{id}")
-            .buildAndExpand(listing.getId())
-            .toUri();
+        URI location = ServletUriComponentsBuilder.fromCurrentRequestUri()
+                .path("/{id}")
+                .buildAndExpand(listing.getId())
+                .toUri();
 
-    return ResponseEntity.created(location).body(ListingResponseDto.from(listing));
-  }
+        return ResponseEntity.created(location).body(ListingResponseDto.from(listing));
+    }
 
-  @PostMapping(version = "2")
-  public ResponseEntity<ListingV2ResponseDto> createV2(
-      @Valid @RequestBody ListingV2RequestDto request, Authentication authentication) {
+    @PostMapping(version = "2")
+    public ResponseEntity<ListingV2ResponseDto> createV2(
+            @Valid @RequestBody ListingV2RequestDto request, Authentication authentication) {
 
-    String email = authentication.getName();
-    Long ownerId = userService.findByEmail(email).getId();
+        String email = authentication.getName();
+        Long ownerId = userService.findByEmail(email).getId();
 
-    Listing listing = listingService.createV2(ownerId, request);
+        Listing listing = listingService.createV2(ownerId, request);
 
-    URI location =
-        ServletUriComponentsBuilder.fromCurrentRequestUri()
-            .path("/{id}")
-            .buildAndExpand(listing.getId())
-            .toUri();
+        URI location = ServletUriComponentsBuilder.fromCurrentRequestUri()
+                .path("/{id}")
+                .buildAndExpand(listing.getId())
+                .toUri();
 
-    return ResponseEntity.created(location).body(ListingV2ResponseDto.from(listing, true));
-  }
+        return ResponseEntity.created(location).body(ListingV2ResponseDto.from(listing, true));
+    }
 
-  /**
-   * Returns a paginated collection of listings with optional filters.
-   *
-   * @param category the optional category filter
-   * @param maxPrice the inclusive maximum price
-   * @param pageable the pagination and sorting parameters
-   * @return a page of public listing DTOs
-   */
-  @GetMapping(version = "1")
-  public Page<ListingResponseDto> list(
-      @RequestParam(required = false) Category category,
-      @RequestParam(required = false) BigDecimal maxPrice,
-      @PageableDefault(size = 20, sort = "id") Pageable pageable,
-      Authentication authentication) {
+    /**
+     * Returns a paginated collection of listings with optional filters.
+     *
+     * @param category the optional category filter
+     * @param maxPrice the inclusive maximum price
+     * @param pageable the pagination and sorting parameters
+     * @return a page of public listing DTOs
+     */
+    @GetMapping(version = "1")
+    public Page<ListingResponseDto> list(
+            @RequestParam(required = false) Category category,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @ParameterObject @PageableDefault(size = 20, sort = "id") Pageable pageable,
+            Authentication authentication) {
 
-    Long requestingUserId =
-        authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
+        Long requestingUserId = authentication == null ? null
+                : userService.findByEmail(authentication.getName()).getId();
 
-    return listingService
-        .list(category, maxPrice, requestingUserId, pageable)
-        .map(ListingResponseDto::from);
-  }
+        return listingService
+                .list(category, maxPrice, requestingUserId, pageable)
+                .map(ListingResponseDto::from);
+    }
 
-  @GetMapping(version = "2")
-  public Page<ListingV2ResponseDto> listV2(
-      @RequestParam(required = false) Category category,
-      @RequestParam(required = false) BigDecimal maxPrice,
-      @PageableDefault(size = 20) Pageable pageable,
-      Authentication authentication) {
+    @GetMapping(version = "2")
+    public Page<ListingV2ResponseDto> listV2(
+            @RequestParam(required = false) Category category,
+            @RequestParam(required = false) BigDecimal maxPrice,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable,
+            Authentication authentication) {
 
-    Long requestingUserId =
-        authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
+        Long requestingUserId = authentication == null ? null
+                : userService.findByEmail(authentication.getName()).getId();
 
-    return listingService
-        .list(category, maxPrice, requestingUserId, pageable)
-        .map(
-            listing -> {
-              boolean isOwner =
-                  requestingUserId != null && requestingUserId.equals(listing.getOwner().getId());
+        return listingService
+                .list(category, maxPrice, requestingUserId, pageable)
+                .map(
+                        listing -> {
+                            boolean isOwner = requestingUserId != null
+                                    && requestingUserId.equals(listing.getOwner().getId());
 
-              return ListingV2ResponseDto.from(listing, isOwner);
-            });
-  }
+                            return ListingV2ResponseDto.from(listing, isOwner);
+                        });
+    }
 
-  /**
-   * Returns a listing if it is visible to the requesting user. Anonymous callers are represented by
-   * a null user identifier.
-   */
-  @GetMapping(path = "/{id}", version = "1")
-  public ListingResponseDto get(@PathVariable Long id, Authentication authentication) {
+    /**
+     * Returns a listing if it is visible to the requesting user. Anonymous callers
+     * are represented by
+     * a null user identifier.
+     */
+    @GetMapping(path = "/{id}", version = "1")
+    public ListingResponseDto get(@PathVariable Long id, Authentication authentication) {
 
-    Long requestingUserId =
-        authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
+        Long requestingUserId = authentication == null ? null
+                : userService.findByEmail(authentication.getName()).getId();
 
-    return ListingResponseDto.from(listingService.findById(id, requestingUserId));
-  }
+        return ListingResponseDto.from(listingService.findById(id, requestingUserId));
+    }
 
-  @GetMapping(path = "/{id}", version = "2")
-  public ListingV2ResponseDto getV2(@PathVariable Long id, Authentication authentication) {
+    @GetMapping(path = "/{id}", version = "2")
+    public ListingV2ResponseDto getV2(@PathVariable Long id, Authentication authentication) {
 
-    Long requestingUserId =
-        authentication == null ? null : userService.findByEmail(authentication.getName()).getId();
+        Long requestingUserId = authentication == null ? null
+                : userService.findByEmail(authentication.getName()).getId();
 
-    Listing listing = listingService.findById(id, requestingUserId);
+        Listing listing = listingService.findById(id, requestingUserId);
 
-    boolean isOwner =
-        requestingUserId != null && requestingUserId.equals(listing.getOwner().getId());
+        boolean isOwner = requestingUserId != null && requestingUserId.equals(listing.getOwner().getId());
 
-    return ListingV2ResponseDto.from(listing, isOwner);
-  }
+        return ListingV2ResponseDto.from(listing, isOwner);
+    }
 
-  @PutMapping(path = "/{id}", version = "1")
-  public ListingResponseDto update(
-      @PathVariable Long id,
-      @Valid @RequestBody ListingRequestDto request,
-      Authentication authentication) {
+    @PutMapping(path = "/{id}", version = "1")
+    public ListingResponseDto update(
+            @PathVariable Long id,
+            @Valid @RequestBody ListingRequestDto request,
+            Authentication authentication) {
 
-    Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
+        Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
 
-    Listing listing = listingService.update(id, requestingUserId, request);
+        Listing listing = listingService.update(id, requestingUserId, request);
 
-    return ListingResponseDto.from(listing);
-  }
+        return ListingResponseDto.from(listing);
+    }
 
-  @PutMapping(path = "/{id}", version = "2")
-  public ListingV2ResponseDto updateV2(
-      @PathVariable Long id,
-      @Valid @RequestBody ListingV2RequestDto request,
-      Authentication authentication) {
+    @PutMapping(path = "/{id}", version = "2")
+    public ListingV2ResponseDto updateV2(
+            @PathVariable Long id,
+            @Valid @RequestBody ListingV2RequestDto request,
+            Authentication authentication) {
 
-    String email = authentication.getName();
-    Long requestingUserId = userService.findByEmail(email).getId();
+        String email = authentication.getName();
+        Long requestingUserId = userService.findByEmail(email).getId();
 
-    Listing listing = listingService.updateV2(id, requestingUserId, request);
+        Listing listing = listingService.updateV2(id, requestingUserId, request);
 
-    return ListingV2ResponseDto.from(listing, true);
-  }
+        return ListingV2ResponseDto.from(listing, true);
+    }
 
-  @DeleteMapping(path = "/{id}", version = "1")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void delete(@PathVariable Long id, Authentication authentication) {
-    Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
-    listingService.delete(id, requestingUserId);
-  }
+    @DeleteMapping(path = "/{id}", version = "1")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id, Authentication authentication) {
+        Long requestingUserId = userService.findByEmail(authentication.getName()).getId();
+        listingService.delete(id, requestingUserId);
+    }
 
-  @DeleteMapping(path = "/{id}", version = "2")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void deleteV2(@PathVariable Long id, Authentication authentication) {
+    @DeleteMapping(path = "/{id}", version = "2")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteV2(@PathVariable Long id, Authentication authentication) {
 
-    String email = authentication.getName();
-    Long requestingUserId = userService.findByEmail(email).getId();
+        String email = authentication.getName();
+        Long requestingUserId = userService.findByEmail(email).getId();
 
-    listingService.delete(id, requestingUserId);
-  }
+        listingService.delete(id, requestingUserId);
+    }
 }
