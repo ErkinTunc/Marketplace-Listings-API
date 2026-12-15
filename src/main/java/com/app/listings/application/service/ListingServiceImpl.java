@@ -10,6 +10,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.access.AccessDeniedException;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+
 import com.app.listings.domain.Category;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,22 +35,28 @@ public class ListingServiceImpl implements ListingService {
 
     private final ListingRepository listingRepository;
     private final UserRepository userRepository;
+    private final Counter creationCounter;
 
     // ------------- Constructor -------------------
 
-    public ListingServiceImpl(ListingRepository listingRepository, UserRepository userRepository) {
+    public ListingServiceImpl(
+            ListingRepository listingRepository,
+            UserRepository userRepository,
+            MeterRegistry meterRegistry) {
+
         this.listingRepository = listingRepository;
         this.userRepository = userRepository;
+
+        this.creationCounter = Counter.builder("listings.creations")
+                .description("Number of successful listing creations")
+                .register(meterRegistry);
     }
 
     // ------------- Public Methods -------------------
 
     /**
-     * Creates and persists a listing within a single transaction.
-     *
-     * The creation timestamp is truncated to microseconds
-     * to match PostgreSQL precision. New listings are always
-     * active regardless of the requested active state.
+     * Creates and persists a listing, then increments
+     * the listing creation counter after the save succeeds.
      *
      * @param ownerId the identifier of the listing owner
      * @param dto     the validated listing input
@@ -59,7 +68,8 @@ public class ListingServiceImpl implements ListingService {
     public Listing create(Long ownerId, ListingRequestDto dto) {
 
         User owner = userRepository.findById(ownerId)
-                .orElseThrow(() -> new ResourceNotFoundException("User with id " + ownerId + " not found"));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User with id " + ownerId + " not found"));
 
         Listing listing = new Listing()
                 .withTitle(dto.getTitle())
@@ -70,7 +80,11 @@ public class ListingServiceImpl implements ListingService {
                 .withCreationDate(Instant.now().truncatedTo(ChronoUnit.MICROS))
                 .withActive(true);
 
-        return listingRepository.save(listing);
+        Listing savedListing = listingRepository.save(listing);
+
+        creationCounter.increment();
+
+        return savedListing;
     }
 
     /**
