@@ -6,12 +6,15 @@ import com.app.listings.domain.entity.Listing;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+import tools.jackson.dataformat.xml.annotation.JacksonXmlRootElement;
+
 /**
  * Represents the public V1 response of a listing.
  *
  * Separates the API contract from the persistence model
  * to prevent exposure of private listing attributes.
  */
+@JacksonXmlRootElement(localName = "listing")
 public class ListingResponseDto {
 
     // ----------- Attributes ----------------
