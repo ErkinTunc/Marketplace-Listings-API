@@ -77,6 +77,14 @@ flowchart LR
 
 Controllers handle HTTP, services enforce business rules and repositories handle persistence. A geocoding port separates the external HTTP client from listing logic. [Design decisions and trade-offs](docs/developer-guide.md#9-design-decisions).
 
+### Distance search: implementation and trade-offs
+
+The V2 distance search uses the Haversine formula, implemented in Java. This approach keeps the solution simple, database-independent and easy to test, without requiring PostGIS.
+
+The service filters listings by visibility, category and price, excludes those without coordinates, then calculates distances, keeps nearby results and applies pagination.
+
+This is suitable for a small dataset, but requires loading matching listings into memory. For larger datasets, a SQL-based calculation or PostGIS with a spatial index would be more efficient.
+
 ## Verification and status
 
 TP1 core features and all three bonus features are merged into `main`. During geocoding integration, local Bruno runs were reported as passing for access rules, V2 contract, geolocation, metrics and distance search. The final clean-database regression run and dedicated slow-geocoder check are not yet recorded.
