@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "name": "TP1 Listings API",
+  "name": "Marketplace API - TP1 Listings",
   "type": "collection",
   "ignore": ["node_modules", ".git"]
 }

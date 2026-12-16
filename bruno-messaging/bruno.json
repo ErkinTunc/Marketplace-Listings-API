@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "Marketplace API - TP2 Messaging",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}
