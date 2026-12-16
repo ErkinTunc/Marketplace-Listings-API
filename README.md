@@ -1,96 +1,102 @@
 # Marketplace Listings API
 
-A Java backend for a classifieds marketplace. Sellers manage their own listings; buyers browse active listings by category, price or distance. The API keeps private listing details visible only to their owners and saves listings even when the external geocoder fails.
+A Java backend for a classifieds marketplace. Buyers can send questions even when RabbitMQ is temporarily unavailable. Sellers manage their listings and read conversations when they return.
 
-M1 Middleware | UCA / ISIMA | Two-person academic project
+M1 Middleware, UCA / ISIMA | [Erkin Tunc Boya](https://github.com/ErkinTunc) and [Oumaima Bougrine](https://github.com/oumaima-bougrine)
 
-Java 27 · Spring Boot 4.1.1 · PostgreSQL 16 · Spring Security · Liquibase · Docker
+**Stack:** Java 27, Spring Boot 4.1.1, PostgreSQL 16, RabbitMQ 4.2, Liquibase, Docker, JUnit, Bruno.
 
-## What the backend does
+## What we built
 
-| Problem | Solution |
-|---|---|
-| Sellers must not edit another seller's listing | Authentication, ownership checks and visibility rules |
-| Older clients must keep working as the API evolves | V1/V2 DTOs and additive database migrations |
-| An external geocoder may be slow or unavailable | Configurable timeouts, WARN log and a save without GPS coordinates |
-| Buyers need to find nearby listings | V2 distance search using Haversine, with filtering before pagination |
-| Operators need to observe listing creation | Micrometer counter exposed through Actuator |
+- **Messaging during outages:** accept messages, store them in PostgreSQL and retry automatically when the broker returns.
+- **Secure APIs:** protect listing ownership, private fields and conversations.
+- **API evolution:** support V1 and V2 without breaking existing clients or losing old data.
+- **Search:** filter, sort and paginate listings; find nearby items and keep saving listings when geocoding fails.
 
 ## Our contributions
 
-| Developer | Main contributions |
-|---|---|
-| [Erkin Tunc Boya](https://github.com/ErkinTunc) | Listing creation, search and pagination, access control, V2 schema migration, metrics, geocoding and service refactoring |
-| [Oumaima Bougrine](https://github.com/oumaima-bougrine) | Accounts, initial listing model, read/update/delete, JSON/XML, API versioning, V2 contract and distance search |
+| Developer | TP1 - Listings | TP2 - Messaging |
+| --- | --- | --- |
+| Erkin | Creation, search, access rules, migrations, metrics, geocoding | Producer & API (3a, 3b), HTTP 503 handling (6), outbox and atomic claims (8a, 8b) |
+| Oumaima | Accounts, CRUD, JSON/XML, versioning, distance search | RabbitMQ & Consumer (1, 2, 4), DLQ (5), idempotency and redelivery (7) |
+| Together | CORE validation | Integration, Bruno, Adminer, RabbitMQ Management, smoke test and documentation (9) |
 
-[Individual tasks, pull requests and commit links](docs/team-contributions.md)
+Separate branches, code review and CORE before BONUS. [Task allocation and Git evidence](docs/team-contributions.md).
+
+Selected PRs: [Producer](https://github.com/ErkinTunc/Marketplace-Listings-API/pull/10) · [Conversation](https://github.com/ErkinTunc/Marketplace-Listings-API/pull/11) · [Outbox](https://github.com/ErkinTunc/Marketplace-Listings-API/pull/13) · [Poller](https://github.com/ErkinTunc/Marketplace-Listings-API/pull/14)
 
 ## See it working
 
-![Swagger response showing a listing created with HTTP 201 and a Location header](docs/images/listing-creation.png)
+```mermaid
+flowchart LR
+    A[POST message] --> B[(PostgreSQL: PENDING)]
+    B --> C{Publish}
+    C -->|Success| D[RabbitMQ]
+    C -->|Success| S[202 SENT]
+    C -->|Failure| E[202 PENDING]
+    B -->|Pending retry| F[Outbox poller]
+    F --> D
+    D --> H[Consumer: DELIVERED]
+```
 
-Actual local V1 creation: a MacBook Pro listing returned HTTP 201 and its resource location. [XML example](docs/images/content-negotiation-xml.png) shows a filtered listing page.
+[Try the outage and recovery demo](docs/testing-guide.md#87-outbox-steps-8a-8b). Local outage, duplicate and recovery checks were reported as passing.
+
+<details>
+<summary>TP1 demo: creating a listing in Swagger</summary>
+
+![Local Swagger demo showing HTTP 201 and a Location header](docs/images/listing-creation.png)
+
+[XML response example](docs/images/content-negotiation-xml.png)
+
+</details>
 
 ## Run locally
 
-With Docker and Compose installed, run from the repository root:
+Docker and Compose required. From the repository root:
 
 ```bash
+docker compose up -d --wait rabbitmq
 docker compose up -d --build --wait
 curl -fsS http://localhost:8080/actuator/health
 ```
 
-Once health reports `UP`, open [Swagger UI](http://localhost:8080/swagger-ui.html), [the public listings](http://localhost:8080/listings) or [the creation counter](http://localhost:8080/actuator/metrics/listings.creations). Use local demo accounts and addresses only.
+[Swagger](http://localhost:8080/swagger-ui.html) · [RabbitMQ](http://localhost:15673) · [Adminer](http://localhost:8082)
 
-For Maven tests, install JDK 27 and Maven 3.9+, keep PostgreSQL running, then execute `mvn clean verify`. See the [testing guide](docs/testing-guide.md) for the Docker-only alternative and Bruno collection.
+Tests: `mvn clean verify` (JDK 27, Maven 3.9+, PostgreSQL running). Open `bruno/` for TP1 or `bruno-messaging/` for TP2.
 
-## API at a glance
+## Messaging decision log
 
-V1 is the default. Add `?version=2` for V2, including optional address fields and distance search. Both versions use the same database.
+**Topology.** Java declares the exchanges, bindings and durable quorum queue so the broker configuration is reproducible.
 
-| Method | Example | Access |
-|---|---|---|
-| POST | `/auth/register` | Public |
-| GET | `/auth/me` | Authenticated |
-| POST | `/listings?version=2` | Seller |
-| GET | `/listings?category=SPORTS&maxPrice=400&page=0&size=5` | Public |
-| GET | `/listings/1?version=2` | Visible listing |
-| PUT | `/listings/1?version=2` | Owner |
-| DELETE | `/listings/1` | Owner |
-| GET | `/listings?version=2&lat=48.86&lng=2.35&radius=5` | Public |
+**Identity.** The application generates a UUID before publication. Retries reuse it, and the unique constraint and consumer check prevent extra rows from repeated deliveries.
 
-[Runnable examples for every endpoint, including JSON and XML](docs/developer-guide.md#3-try-the-api) · [Versioning](docs/developer-guide.md#6-database-and-api-versions) · [GPS fallback and metrics](docs/developer-guide.md#7-metrics-and-geocoding)
+**Dead letters.** A separate exchange routes invalid messages to the DLQ without requeueing them into normal traffic.
 
-## Architecture
+**Outbox.** The original 503 and compensating deletion became 202 PENDING. PostgreSQL retains the message until retry; the 503 handler remains as a safety net.
 
-```mermaid
-flowchart LR
-    C[API client] <-->|REST JSON / XML| W[Spring Security and controllers]
-    W --> S[Application service]
-    S --> R[JPA repository]
-    R --> D[(PostgreSQL)]
-    L[Liquibase] --> D
-    S --> M[Micrometer]
-    S --> P[Geocoding port]
-    P --> N[Nominatim adapter]
-```
+**Atomic claim.** The poller changes PENDING to SENT before publishing. Only one poller can claim a row at a time. A crash before publication can strand it, and the producer can race with the poller. Exactly-once delivery is not guaranteed.
 
-Controllers handle HTTP, services enforce business rules and repositories handle persistence. A geocoding port separates the external HTTP client from listing logic. [Design decisions and trade-offs](docs/developer-guide.md#9-design-decisions).
+**Delivery tracking.** Messages have independent `sent_at` and `delivered_at` timestamps rather than changing the listing's lifecycle.
 
-### Distance search: implementation and trade-offs
+## Learn more
 
-The V2 distance search uses the Haversine formula, implemented in Java. This approach keeps the solution simple, database-independent and easy to test, without requiring PostGIS.
+[Architecture and API examples](docs/developer-guide.md) · [Testing guide](docs/testing-guide.md) · [Java and Spring basics](docs/java-spring-basics.md) · [Team contributions](docs/team-contributions.md)
 
-The service filters listings by visibility, category and price, excludes those without coordinates, then calculates distances, keeps nearby results and applies pagination.
+**Status:** Features merged through PR #14. Messaging smoke test, final clean-checkout run and optional multi-instance publication check are pending. Local academic project, not a production deployment.
 
-This is suitable for a small dataset, but requires loading matching listings into memory. For larger datasets, a SQL-based calculation or PostGIS with a spatial index would be more efficient.
+Course references: [TP1](https://github.com/vincentimes42/middleware-listings-tp) · [TP2](https://github.com/vincentimes42/middleware-messaging-tp). We use one repository and Compose stack instead of the original two-repository layout; submission format needs confirmation.
 
-## Verification and status
+AI assistance was used for learning, implementation guidance and documentation. The team is responsible for reviewing, testing and explaining the work.
 
-TP1 core features and all three bonus features are merged into `main`. During geocoding integration, local Bruno runs were reported as passing for access rules, V2 contract, geolocation, metrics and distance search. The final clean-database regression run and dedicated slow-geocoder check are not yet recorded.
+## AI Usage
 
-- [Developer guide](docs/developer-guide.md): examples, architecture and technical choices.
-- [Testing guide](docs/testing-guide.md): JUnit, Bruno, timeout and delivery checks.
-- [Java and Spring basics](docs/java-spring-basics.md): background for working on the project.
+We used AI as a learning and development assistant throughout the project.
 
-Based on the [course TP1 skeleton](https://github.com/vincentimes42/middleware-listings-tp). This is a local academic implementation, not a production deployment. RabbitMQ messaging is a separate follow-up exercise and is not included in this TP1 snapshot.
+- **Planning:** Understanding requirements and organizing implementation steps.
+- **Implementation and refactoring:** Exploring solutions, reviewing Java code and generating code examples.
+- **Testing and debugging:** Writing JUnit test examples, identifying edge cases and investigating technical issues.
+- **Documentation:** Drafting and improving the README, technical guides, diagrams and decision log.
+
+We used and adapted AI-generated code and suggestions during development, simplified them when needed, and verified the implemented changes through local testing.
+
+We take responsibility for our implementation and technical decisions.
