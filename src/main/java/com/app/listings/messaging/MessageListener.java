@@ -8,6 +8,8 @@ import tools.jackson.core.JacksonException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
+import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.messaging.handler.annotation.Header;
 
 import java.time.Instant;
 
@@ -35,7 +37,9 @@ public class MessageListener {
      * @param body the message JSON payload
      */
     @RabbitListener(queues = "listings.messages")
-    public void onMessage(String body) {
+    public void onMessage(
+            String body,
+            @Header(AmqpHeaders.REDELIVERED) boolean redelivered) {
 
         MqMessage mqMessage;
 
@@ -64,6 +68,12 @@ public class MessageListener {
             throw new AmqpRejectAndDontRequeueException("Invalid message payload");
         }
 
+        log.info(
+                "Received message messageId={} redelivered={}",
+                mqMessage.messageId(),
+                redelivered
+        );
+
         Instant deliveredAt = Instant.now();
 
         MessageEntity message = messageRepository
@@ -77,9 +87,11 @@ public class MessageListener {
                         .withBody(mqMessage.body())
                         .withSentAt(mqMessage.sentAt()));
 
-        message.withStatus(MessageStatus.DELIVERED)
+        if (message.getStatus() != MessageStatus.DELIVERED) {
+            message.withStatus(MessageStatus.DELIVERED)
                 .withDeliveredAt(deliveredAt);
 
-        messageRepository.save(message);
+            messageRepository.save(message);
+        }
     }
 }
