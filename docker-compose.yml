@@ -135,14 +135,13 @@ services:
   
   # ---------------- RabbitMQ ----------------
 
+
   rabbitmq:
     image: rabbitmq:4.2-management
     container_name: rabbitmq
     environment:
-      RABBITMQ_HOST: "rabbitmq"
-      RABBITMQ_PORT: "5672"
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-listings}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-listings}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-listings}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-listings}
     ports:
       - "5673:5672"
       - "15673:15672"
