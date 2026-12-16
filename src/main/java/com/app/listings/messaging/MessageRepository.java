@@ -46,6 +46,11 @@ public interface MessageRepository
             @Param("listingId") Long listingId,
             @Param("callerId") Long callerId);
 
+    // --------------------- Outbox Retrieval -----------------
+
+    List<MessageEntity> findByStatusOrderBySentAtAscIdAsc(
+            MessageStatus status);
+
     // --------------------- Status Management -----------------
 
     /**
@@ -60,8 +65,24 @@ public interface MessageRepository
             UPDATE MessageEntity m
             SET m.status = com.app.listings.messaging.MessageStatus.SENT
             WHERE m.messageId = :messageId
-              AND m.status = com.app.listings.messaging.MessageStatus.PENDING
+            AND m.status = com.app.listings.messaging.MessageStatus.PENDING
             """)
     int markSentIfPending(@Param("messageId") UUID messageId);
+
+    /**
+     * Returns a message to PENDING after a failed publication,
+     * without overwriting a delivered message.
+     *
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE MessageEntity m
+            SET m.status = com.app.listings.messaging.MessageStatus.PENDING
+            WHERE m.messageId = :messageId
+            AND m.status = com.app.listings.messaging.MessageStatus.SENT
+            """)
+    int revertToPendingIfSent(@Param("messageId") UUID messageId);
 
 }

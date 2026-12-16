@@ -249,6 +249,66 @@ class MessageRepositoryTest {
                 .isEqualTo(MessageStatus.DELIVERED);
     }
 
+    @Test
+    @DisplayName("Should revert sent messages and retrieve pending messages in order")
+    void shouldRevertAndRetrievePendingMessages() {
+
+        // Arrange
+        User seller = createUser("seller");
+        User buyer = createUser("buyer");
+        Listing listing = createListing(seller);
+
+        MessageEntity oldest = messageRepository.save(
+                newMessage(listing, buyer, seller, SENT_AT)
+                        .withStatus(MessageStatus.PENDING));
+
+        MessageEntity sent = messageRepository.save(
+                newMessage(listing, buyer, seller,
+                        SENT_AT.plusSeconds(10)));
+
+        MessageEntity delivered = messageRepository.save(
+                newMessage(listing, buyer, seller,
+                        SENT_AT.plusSeconds(20))
+                        .withStatus(MessageStatus.DELIVERED)
+                        .withDeliveredAt(SENT_AT.plusSeconds(21)));
+
+        flushAndClear();
+
+        // Act
+        int reverted = messageRepository.revertToPendingIfSent(
+                sent.getMessageId());
+
+        int repeated = messageRepository.revertToPendingIfSent(
+                sent.getMessageId());
+
+        int ignored = messageRepository.revertToPendingIfSent(
+                delivered.getMessageId());
+
+        entityManager.clear();
+
+        var pending = messageRepository
+                .findByStatusOrderBySentAtAscIdAsc(
+                        MessageStatus.PENDING);
+
+        // Assert
+        assertThat(reverted).isEqualTo(1);
+        assertThat(repeated).isZero();
+        assertThat(ignored).isZero();
+
+        assertThat(pending)
+                .extracting(MessageEntity::getMessageId)
+                .containsSubsequence(
+                        oldest.getMessageId(),
+                        sent.getMessageId())
+                .doesNotContain(delivered.getMessageId());
+
+        assertThat(messageRepository
+                .findByMessageId(delivered.getMessageId())
+                .orElseThrow()
+                .getStatus())
+                .isEqualTo(MessageStatus.DELIVERED);
+    }
+
     // ------------- User Fixtures -------------------
 
     private User createUser(String username) {
