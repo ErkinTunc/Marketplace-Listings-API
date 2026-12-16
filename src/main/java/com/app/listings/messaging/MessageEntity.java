@@ -51,6 +51,9 @@ public class MessageEntity {
     @Column(name = "sent_at", nullable = false)
     private Instant sentAt;
 
+    @Column(name = "delivered_at")
+    private Instant deliveredAt;
+
     // ------------- Constructor -------------------
 
     public MessageEntity() {
@@ -131,6 +134,15 @@ public class MessageEntity {
 
     public MessageEntity withSentAt(Instant sentAt) {
         this.sentAt = sentAt;
+        return this;
+    }
+
+    public Instant getDeliveredAt() {
+        return deliveredAt;
+    }
+
+    public MessageEntity withDeliveredAt(Instant deliveredAt) {
+        this.deliveredAt = deliveredAt;
         return this;
     }
 }

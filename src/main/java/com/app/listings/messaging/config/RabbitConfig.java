@@ -1,4 +1,3 @@
-
 package com.app.listings.messaging.config;
 
 import org.springframework.amqp.core.Binding;
@@ -12,13 +11,24 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 
+/**
+ * Configures RabbitMQ exchanges, queues and bindings.
+ */
+
 @Configuration
 public class RabbitConfig {
+
+    /**
+     * Creates the main exchange.
+     */
     @Bean
     public DirectExchange listingsExchange() {
         return new DirectExchange("listings.direct");
     }
 
+    /**
+     * Creates the main message queue.
+     */
     @Bean
     public Queue messagesQueue() {
         return QueueBuilder.durable("listings.messages")
@@ -29,6 +39,9 @@ public class RabbitConfig {
                 .build();
     }
 
+    /**
+     * Creates the dead-letter queue and the dead-letter exchange.
+     */
     @Bean
     public Queue deadLetterQueue() {
         return QueueBuilder.durable("listings.messages.dlq").build();
@@ -39,6 +52,9 @@ public class RabbitConfig {
         return new DirectExchange("listings.messages.dlx");
     }
 
+    /**
+     * Binds the main queue and the dead-letter queue to the main exchange.
+     */
     @Bean
     public Binding messagesBinding() {
         return BindingBuilder.bind(messagesQueue())
@@ -53,6 +69,9 @@ public class RabbitConfig {
                 .with("listings.messages.dlq");
     }
 
+    /**
+     * Creates the RabbitMQ message sender.
+     */
     @Bean
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
