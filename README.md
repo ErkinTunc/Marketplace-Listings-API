@@ -15,11 +15,11 @@ M1 Middleware, UCA / ISIMA | [Erkin Tunc Boya](https://github.com/ErkinTunc) and
 
 ## Our contributions
 
-| Developer | TP1 - Listings | TP2 - Messaging |
-| --- | --- | --- |
-| Erkin | Creation, search, access rules, migrations, metrics, geocoding | Producer & API (3a, 3b), HTTP 503 handling (6), outbox and atomic claims (8a, 8b) |
-| Oumaima | Accounts, CRUD, JSON/XML, versioning, distance search | RabbitMQ & Consumer (1, 2, 4), DLQ (5), idempotency and redelivery (7) |
-| Together | CORE validation | Integration, Bruno, Adminer, RabbitMQ Management, smoke test and documentation (9) |
+| Developer | Listings API | Asynchronous Messaging |
+|---|---|---|
+| Erkin | Listing creation, search, access control, database migrations, metrics, geocoding | Message producer, REST API, conversation security, error handling, transactional outbox, concurrency control |
+| Oumaima | User accounts, CRUD, JSON/XML, API versioning, distance search | RabbitMQ configuration, message consumer, dead-letter queues, idempotency, message redelivery |
+| Together | Integration and functional testing | Integration testing, code review, smoke tests and documentation |
 
 Separate branches, code review and CORE before BONUS. [Task allocation and Git evidence](docs/team-contributions.md).
 
