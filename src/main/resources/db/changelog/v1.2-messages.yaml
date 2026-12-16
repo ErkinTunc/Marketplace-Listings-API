@@ -82,3 +82,13 @@ databaseChangeLog:
             baseColumnNames: to_user_id
             referencedTableName: app_user
             referencedColumnNames: id
+  - changeSet:
+      id: v1.2-2
+      author: student
+      changes:
+        - addColumn:
+            tableName: message
+            columns:
+              - column:
+                  name: delivered_at
+                  type: TIMESTAMP WITH TIME ZONE
