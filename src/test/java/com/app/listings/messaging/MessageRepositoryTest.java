@@ -1,4 +1,3 @@
-
 package com.app.listings.messaging;
 
 import com.app.listings.domain.Category;
@@ -7,7 +6,9 @@ import com.app.listings.domain.entity.Listing;
 import com.app.listings.domain.entity.User;
 import com.app.listings.domain.repository.ListingRepository;
 import com.app.listings.domain.repository.UserRepository;
+
 import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,15 +17,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Integration tests for message persistence and retrieval
- * using PostgreSQL, Hibernate and Spring Data JPA.
- *
+ * Integration tests for message persistence and retrieval.
  * Test transactions are rolled back to preserve existing data.
  */
 @SpringBootTest
@@ -32,7 +30,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Message Repository Integration Tests")
 class MessageRepositoryTest {
 
-    // --------------------- Dependencies -----------------
+    // ------------- Constants -------------------
+
+    private static final Instant SENT_AT = Instant.parse("2026-01-01T10:00:00Z");
+
+    // ------------- Dependencies -------------------
 
     @Autowired
     private MessageRepository messageRepository;
@@ -46,15 +48,8 @@ class MessageRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
-    // --------------------- Persistence and Retrieval Tests -----------------
+    // ------------- Persistence Tests -------------------
 
-    /**
-     * Verifies that a message can be persisted and retrieved
-     * using both UUID and String representations of its business ID.
-     *
-     * Clears the persistence context to ensure that retrieval
-     * uses the database rather than Hibernate's first-level cache.
-     */
     @Test
     @DisplayName("Should persist and retrieve a message by its business ID")
     void shouldSaveAndFindMessageByMessageId() {
@@ -64,23 +59,15 @@ class MessageRepositoryTest {
         User seller = createUser("seller");
         Listing listing = createListing(seller);
 
-        UUID messageId = UUID.randomUUID();
+        MessageEntity message = newMessage(
+                listing, buyer, seller, SENT_AT)
+                .withBody("Is the laptop still available?");
 
-        Instant sentAt = Instant.now()
-                .truncatedTo(ChronoUnit.SECONDS);
-
-        MessageEntity message = new MessageEntity()
-                .withMessageId(messageId)
-                .withListingId(listing.getId())
-                .withFromUserId(buyer.getId())
-                .withToUserId(seller.getId())
-                .withBody("Is the laptop still available?")
-                .withStatus(MessageStatus.SENT)
-                .withSentAt(sentAt);
+        UUID messageId = message.getMessageId();
 
         // Act
-        messageRepository.saveAndFlush(message);
-        entityManager.clear();
+        messageRepository.save(message);
+        flushAndClear();
 
         MessageEntity found = messageRepository
                 .findByMessageId(messageId)
@@ -94,25 +81,124 @@ class MessageRepositoryTest {
         assertThat(found.getToUserId()).isEqualTo(seller.getId());
         assertThat(found.getBody()).isEqualTo(message.getBody());
         assertThat(found.getStatus()).isEqualTo(MessageStatus.SENT);
-        assertThat(found.getSentAt()).isEqualTo(sentAt);
+        assertThat(found.getSentAt()).isEqualTo(SENT_AT);
         assertThat(found.getInReplyToMessageId()).isNull();
 
         entityManager.clear();
 
-        assertThat(messageRepository
-                .findByMessageId(messageId.toString()))
+        assertThat(messageRepository.findByMessageId(messageId.toString()))
                 .isPresent();
     }
 
-    // --------------------- Test Fixtures -----------------
+    // ------------- Listing Retrieval Tests -------------------
 
-    /**
-     * Persists a test user with a unique email address
-     * to avoid conflicts with existing database records.
-     *
-     * @param username the username of the test user
-     * @return the persisted user with its generated database ID
-     */
+    @Test
+    @DisplayName("Should retrieve all messages for a listing in chronological order")
+    void shouldFindListingMessagesInOrder() {
+
+        // Arrange
+        User seller = createUser("seller");
+        User buyer = createUser("buyer");
+        User otherBuyer = createUser("other-buyer");
+
+        Listing listing = createListing(seller);
+        Listing otherListing = createListing(seller);
+
+        MessageEntity latest = createMessage(
+                listing, seller, buyer, SENT_AT.plusSeconds(60));
+
+        MessageEntity first = createMessage(
+                listing, buyer, seller, SENT_AT);
+
+        MessageEntity second = createMessage(
+                listing, otherBuyer, seller, SENT_AT);
+
+        createMessage(
+                otherListing, buyer, seller, SENT_AT);
+
+        flushAndClear();
+
+        // Act
+        var messages = messageRepository
+                .findByListingIdOrderBySentAtAscIdAsc(listing.getId());
+
+        // Assert
+        assertThat(messages)
+                .extracting(MessageEntity::getMessageId)
+                .containsExactly(
+                        first.getMessageId(),
+                        second.getMessageId(),
+                        latest.getMessageId());
+    }
+
+    // ------------- Participant Retrieval Tests -------------------
+
+    @Test
+    @DisplayName("Should retrieve only messages involving the participant")
+    void shouldFindOnlyParticipantMessages() {
+
+        // Arrange
+        User seller = createUser("seller");
+        User buyer = createUser("buyer");
+        User otherBuyer = createUser("other-buyer");
+
+        Listing listing = createListing(seller);
+        Listing otherListing = createListing(seller);
+
+        MessageEntity incoming = createMessage(
+                listing, seller, buyer, SENT_AT.plusSeconds(60));
+
+        MessageEntity outgoing = createMessage(
+                listing, buyer, seller, SENT_AT);
+
+        createMessage(
+                listing, otherBuyer, seller, SENT_AT);
+
+        createMessage(
+                otherListing, buyer, seller, SENT_AT);
+
+        createMessage(
+                otherListing, seller, buyer, SENT_AT);
+
+        flushAndClear();
+
+        // Act
+        var messages = messageRepository.findParticipantMessages(
+                listing.getId(), buyer.getId());
+
+        // Assert
+        assertThat(messages)
+                .extracting(MessageEntity::getMessageId)
+                .containsExactly(
+                        outgoing.getMessageId(),
+                        incoming.getMessageId());
+    }
+
+    @Test
+    @DisplayName("Should return no messages for a non-participant")
+    void shouldReturnEmptyListForNonParticipant() {
+
+        // Arrange
+        User seller = createUser("seller");
+        User buyer = createUser("buyer");
+        User stranger = createUser("stranger");
+
+        Listing listing = createListing(seller);
+
+        createMessage(listing, buyer, seller, SENT_AT);
+
+        flushAndClear();
+
+        // Act
+        var messages = messageRepository.findParticipantMessages(
+                listing.getId(), stranger.getId());
+
+        // Assert
+        assertThat(messages).isEmpty();
+    }
+
+    // ------------- User Fixtures -------------------
+
     private User createUser(String username) {
         return userRepository.save(
                 new User()
@@ -124,6 +210,8 @@ class MessageRepositoryTest {
                         .withRegistrationDate(Instant.now()));
     }
 
+    // ------------- Listing Fixtures -------------------
+
     private Listing createListing(User owner) {
         return listingRepository.save(
                 new Listing()
@@ -132,5 +220,44 @@ class MessageRepositoryTest {
                         .withCategory(Category.ELECTRONICS)
                         .withCreationDate(Instant.now())
                         .withOwner(owner));
+    }
+
+    // ------------- Message Fixtures -------------------
+
+    private MessageEntity newMessage(
+            Listing listing,
+            User sender,
+            User recipient,
+            Instant sentAt) {
+
+        return new MessageEntity()
+                .withMessageId(UUID.randomUUID())
+                .withListingId(listing.getId())
+                .withFromUserId(sender.getId())
+                .withToUserId(recipient.getId())
+                .withBody("Test message")
+                .withStatus(MessageStatus.SENT)
+                .withSentAt(sentAt);
+    }
+
+    private MessageEntity createMessage(
+            Listing listing,
+            User sender,
+            User recipient,
+            Instant sentAt) {
+
+        return messageRepository.save(
+                newMessage(listing, sender, recipient, sentAt));
+    }
+
+    // ------------- Persistence Helpers -------------------
+
+    /**
+     * Flushes pending changes and clears the persistence context
+     * to ensure subsequent queries read from the database.
+     */
+    private void flushAndClear() {
+        messageRepository.flush();
+        entityManager.clear();
     }
 }

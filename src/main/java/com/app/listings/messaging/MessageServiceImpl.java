@@ -8,6 +8,15 @@ import com.app.listings.messaging.mq.MqMessage;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 
+import com.app.listings.application.service.ListingService;
+import com.app.listings.domain.entity.Listing;
+import com.app.listings.messaging.dto.MessageThreadDto;
+
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Objects;
+
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
@@ -15,33 +24,36 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
- * Coordinates message validation, persistence and publication.
+ * Coordinates message submission and conversation retrieval.
  */
 @Service
 public class MessageServiceImpl implements MessageService {
 
-    //--------------------- Attributes -----------------
+    // --------------------- Attributes -----------------
 
     private final MessageRecipientResolver recipientResolver;
     private final MessageRepository messageRepository;
     private final RabbitTemplate rabbitTemplate;
     private final JsonMapper jsonMapper;
+    private final ListingService listingService;
 
-    //--------------------- Constructor -----------------
+    // --------------------- Constructor -----------------
 
     public MessageServiceImpl(
             MessageRecipientResolver recipientResolver,
             MessageRepository messageRepository,
             RabbitTemplate rabbitTemplate,
-            JsonMapper jsonMapper) {
+            JsonMapper jsonMapper,
+            ListingService listingService) {
 
         this.recipientResolver = recipientResolver;
         this.messageRepository = messageRepository;
         this.rabbitTemplate = rabbitTemplate;
         this.jsonMapper = jsonMapper;
+        this.listingService = listingService;
     }
 
-    //--------------------- Message Submission -----------------
+    // --------------------- Message Submission -----------------
 
     /**
      * Persists the message before publishing its JSON envelope.
@@ -94,15 +106,44 @@ public class MessageServiceImpl implements MessageService {
                 message.getStatus());
     }
 
-    //--------------------- Mapping -----------------
+    // --------------------- Conversation Retrieval -----------------
 
     /**
-     * Converts a persisted message model into the shared
-     * producer-consumer wire contract without exposing
-     * internal database attributes.
-     *
-     * @param message the source message entity
-     * @return the corresponding broker envelope
+     * Returns the entire thread to the listing owner,
+     * or only the caller's messages to a participant.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<MessageThreadDto> readThread(
+            Long listingId,
+            Long callerId) {
+
+        Listing listing = listingService.findById(
+                listingId, callerId);
+
+        List<MessageEntity> messages;
+
+        if (Objects.equals(listing.getOwner().getId(), callerId)) {
+
+            messages = messageRepository
+                    .findByListingIdOrderBySentAtAscIdAsc(listingId);
+
+        } else {
+
+            messages = messageRepository
+                    .findParticipantMessages(listingId, callerId);
+        }
+
+        return messages.stream()
+                .map(this::toThreadDto)
+                .toList();
+    }
+
+    // --------------------- Mapping -----------------
+
+    /**
+     * Converts a message entity into the shared
+     * producer-consumer wire contract.
      */
     private MqMessage toMqMessage(MessageEntity message) {
         return new MqMessage(
@@ -114,4 +155,17 @@ public class MessageServiceImpl implements MessageService {
                 message.getBody(),
                 message.getSentAt());
     }
+
+    private MessageThreadDto toThreadDto(MessageEntity message) {
+        return new MessageThreadDto(
+                message.getMessageId(),
+                message.getListingId(),
+                message.getFromUserId(),
+                message.getToUserId(),
+                message.getInReplyToMessageId(),
+                message.getBody(),
+                message.getStatus(),
+                message.getSentAt());
+    }
+
 }

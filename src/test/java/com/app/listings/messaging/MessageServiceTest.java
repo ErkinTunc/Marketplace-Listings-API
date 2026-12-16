@@ -1,7 +1,11 @@
-
 package com.app.listings.messaging;
 
+import com.app.listings.application.service.ListingService;
+import com.app.listings.domain.entity.Listing;
+import com.app.listings.domain.entity.User;
+import com.app.listings.domain.exception.ResourceNotFoundException;
 import com.app.listings.messaging.dto.MessageResponseDto;
+import com.app.listings.messaging.dto.MessageThreadDto;
 import com.app.listings.messaging.exception.InvalidMessageException;
 import com.app.listings.messaging.mq.MqMessage;
 
@@ -19,22 +23,33 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("Message Service Unit Tests")
 class MessageServiceTest {
 
-    // --------------------- Constants -----------------
+    // ------------- Constants -------------------
 
     private static final Long LISTING_ID = 1L;
-    private static final Long BUYER_ID = 2L;
+
     private static final Long SELLER_ID = 1L;
+    private static final Long BUYER_ID = 2L;
+    private static final Long STRANGER_ID = 3L;
+
     private static final String BODY = "Is it still available?";
 
-    // --------------------- Dependencies -----------------
+    private static final Instant SENT_AT = Instant.parse("2026-01-01T10:00:00Z");
+
+    // ------------- Dependencies -------------------
 
     @Mock
     private MessageRecipientResolver recipientResolver;
@@ -45,10 +60,13 @@ class MessageServiceTest {
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    @Mock
+    private ListingService listingService;
+
     private JsonMapper jsonMapper;
     private MessageService service;
 
-    // --------------------- Setup -----------------
+    // ------------- Setup -------------------
 
     @BeforeEach
     void setUp() {
@@ -58,24 +76,18 @@ class MessageServiceTest {
                 recipientResolver,
                 messageRepository,
                 rabbitTemplate,
-                jsonMapper);
+                jsonMapper,
+                listingService);
     }
 
-    // --------------------- Publication Tests -----------------
+    // ------------- Message Publication Tests -------------------
 
-    /**
-     * Verifies persistence before publication and ensures
-     * that the entity, broker envelope and response share
-     * the same business identifier.
-     */
     @Test
     @DisplayName("Should persist a message before publishing it")
     void shouldPersistBeforePublishing() {
 
         // Arrange
-        when(recipientResolver.resolve(
-                LISTING_ID, BUYER_ID, null))
-                .thenReturn(SELLER_ID);
+        stubRecipientResolution();
 
         // Act
         MessageResponseDto response = service.send(
@@ -114,25 +126,34 @@ class MessageServiceTest {
         assertThat(published.messageId())
                 .isEqualTo(saved.getMessageId());
 
-        assertThat(published.listingId())
-                .isEqualTo(LISTING_ID);
-
-        assertThat(published.fromUserId())
-                .isEqualTo(BUYER_ID);
-
-        assertThat(published.toUserId())
-                .isEqualTo(SELLER_ID);
-
+        assertThat(published.listingId()).isEqualTo(LISTING_ID);
+        assertThat(published.fromUserId()).isEqualTo(BUYER_ID);
+        assertThat(published.toUserId()).isEqualTo(SELLER_ID);
         assertThat(published.body()).isEqualTo(BODY);
-
-        assertThat(published.sentAt())
-                .isEqualTo(saved.getSentAt());
-
-        assertThat(published.inReplyToMessageId())
-                .isNull();
+        assertThat(published.sentAt()).isEqualTo(saved.getSentAt());
+        assertThat(published.inReplyToMessageId()).isNull();
     }
 
-    // --------------------- Validation Tests -----------------
+    @Test
+    @DisplayName("Should not publish when persistence fails")
+    void shouldNotPublishWhenPersistenceFails() {
+
+        // Arrange
+        stubRecipientResolution();
+
+        when(messageRepository.saveAndFlush(any(MessageEntity.class)))
+                .thenThrow(new IllegalStateException("Persistence failed"));
+
+        // Act & Assert
+        assertThrows(
+                IllegalStateException.class,
+                () -> service.send(
+                        LISTING_ID, BUYER_ID, null, BODY));
+
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    // ------------- Message Validation Tests -------------------
 
     @Test
     @DisplayName("Should not persist or publish an invalid message")
@@ -171,28 +192,159 @@ class MessageServiceTest {
                 rabbitTemplate);
     }
 
-    // --------------------- Persistence Failure Tests -----------------
+    // ------------- Owner Thread Retrieval Tests -------------------
 
     @Test
-    @DisplayName("Should not publish when persistence fails")
-    void shouldNotPublishWhenPersistenceFails() {
+    @DisplayName("Should return the entire thread to the listing owner")
+    void shouldReturnEntireThreadToOwner() {
 
         // Arrange
-        when(recipientResolver.resolve(
-                LISTING_ID, BUYER_ID, null))
-                .thenReturn(SELLER_ID);
+        stubListingFor(SELLER_ID);
 
-        when(messageRepository.saveAndFlush(
-                any(MessageEntity.class)))
-                .thenThrow(new IllegalStateException(
-                        "Persistence failed"));
+        MessageEntity first = createMessage(BUYER_ID, SELLER_ID);
+        MessageEntity second = createMessage(STRANGER_ID, SELLER_ID);
+
+        when(messageRepository
+                .findByListingIdOrderBySentAtAscIdAsc(LISTING_ID))
+                .thenReturn(List.of(first, second));
+
+        // Act
+        List<MessageThreadDto> result = service.readThread(LISTING_ID, SELLER_ID);
+
+        // Assert
+        assertThat(result)
+                .extracting(MessageThreadDto::messageId)
+                .containsExactly(
+                        first.getMessageId(),
+                        second.getMessageId());
+
+        verify(messageRepository)
+                .findByListingIdOrderBySentAtAscIdAsc(LISTING_ID);
+
+        verifyNoOtherThreadInteractions();
+    }
+
+    // ------------- Participant Thread Retrieval Tests -------------------
+
+    @Test
+    @DisplayName("Should return only the participant's messages")
+    void shouldReturnParticipantMessages() {
+
+        // Arrange
+        stubListingFor(BUYER_ID);
+
+        MessageEntity message = createMessage(BUYER_ID, SELLER_ID);
+
+        when(messageRepository
+                .findParticipantMessages(LISTING_ID, BUYER_ID))
+                .thenReturn(List.of(message));
+
+        // Act
+        List<MessageThreadDto> result = service.readThread(LISTING_ID, BUYER_ID);
+
+        // Assert
+        assertThat(result).hasSize(1);
+
+        MessageThreadDto dto = result.getFirst();
+
+        assertThat(dto.messageId()).isEqualTo(message.getMessageId());
+        assertThat(dto.listingId()).isEqualTo(LISTING_ID);
+        assertThat(dto.fromUserId()).isEqualTo(BUYER_ID);
+        assertThat(dto.toUserId()).isEqualTo(SELLER_ID);
+        assertThat(dto.body()).isEqualTo(BODY);
+        assertThat(dto.status()).isEqualTo(MessageStatus.SENT);
+        assertThat(dto.sentAt()).isEqualTo(SENT_AT);
+        assertThat(dto.inReplyToMessageId()).isNull();
+
+        verify(messageRepository)
+                .findParticipantMessages(LISTING_ID, BUYER_ID);
+
+        verifyNoOtherThreadInteractions();
+    }
+
+    @Test
+    @DisplayName("Should return an empty thread to a non-participant")
+    void shouldReturnEmptyThreadToStranger() {
+
+        // Arrange
+        stubListingFor(STRANGER_ID);
+
+        when(messageRepository
+                .findParticipantMessages(LISTING_ID, STRANGER_ID))
+                .thenReturn(List.of());
+
+        // Act
+        List<MessageThreadDto> result = service.readThread(LISTING_ID, STRANGER_ID);
+
+        // Assert
+        assertThat(result).isEmpty();
+
+        verify(messageRepository)
+                .findParticipantMessages(LISTING_ID, STRANGER_ID);
+
+        verifyNoOtherThreadInteractions();
+    }
+
+    // ------------- Thread Retrieval Failure Tests -------------------
+
+    @Test
+    @DisplayName("Should reject conversation retrieval for an unknown listing")
+    void shouldRejectUnknownListing() {
+
+        // Arrange
+        when(listingService.findById(LISTING_ID, BUYER_ID))
+                .thenThrow(new ResourceNotFoundException(
+                        "Listing not found"));
 
         // Act & Assert
         assertThrows(
-                IllegalStateException.class,
-                () -> service.send(
-                        LISTING_ID, BUYER_ID, null, BODY));
+                ResourceNotFoundException.class,
+                () -> service.readThread(LISTING_ID, BUYER_ID));
 
-        verifyNoInteractions(rabbitTemplate);
+        verifyNoInteractions(
+                messageRepository,
+                rabbitTemplate,
+                recipientResolver);
+    }
+
+    // ------------- Test Fixtures -------------------
+
+    private Listing createListing() {
+        User owner = mock(User.class);
+        when(owner.getId()).thenReturn(SELLER_ID);
+
+        return new Listing().withOwner(owner);
+    }
+
+    private MessageEntity createMessage(Long senderId, Long recipientId) {
+        return new MessageEntity()
+                .withMessageId(UUID.randomUUID())
+                .withListingId(LISTING_ID)
+                .withFromUserId(senderId)
+                .withToUserId(recipientId)
+                .withBody(BODY)
+                .withStatus(MessageStatus.SENT)
+                .withSentAt(SENT_AT);
+    }
+
+    // ------------- Stubbing Helpers -------------------
+
+    private void stubRecipientResolution() {
+        when(recipientResolver.resolve(LISTING_ID, BUYER_ID, null))
+                .thenReturn(SELLER_ID);
+    }
+
+    private void stubListingFor(Long userId) {
+        Listing listing = createListing();
+
+        when(listingService.findById(LISTING_ID, userId))
+                .thenReturn(listing);
+    }
+
+    // ------------- Verification Helpers -------------------
+
+    private void verifyNoOtherThreadInteractions() {
+        verifyNoMoreInteractions(messageRepository);
+        verifyNoInteractions(rabbitTemplate, recipientResolver);
     }
 }
