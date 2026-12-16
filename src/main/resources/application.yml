@@ -42,6 +42,14 @@ spring:
   jackson:
     default-property-inclusion: non_null
 
+# ---------------- RabbitMQ ----------------
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5673}
+    username: ${RABBITMQ_USERNAME:listings}
+    password: ${RABBITMQ_PASSWORD:listings}
+    connection-timeout: 2s
+
 # ---------------- Monitoring / Actuator ----------------
 management:
   endpoints:
