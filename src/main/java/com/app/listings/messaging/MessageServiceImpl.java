@@ -14,6 +14,9 @@ import com.app.listings.messaging.dto.MessageThreadDto;
 
 import org.springframework.transaction.annotation.Transactional;
 
+import com.app.listings.messaging.exception.BrokerUnavailableException;
+import org.springframework.amqp.AmqpException;
+
 import java.util.List;
 import java.util.Objects;
 
@@ -98,8 +101,16 @@ public class MessageServiceImpl implements MessageService {
 
         messageRepository.saveAndFlush(message);
 
-        rabbitTemplate.convertAndSend(
-                "listings.messages", jsonBody);
+        try {
+            rabbitTemplate.convertAndSend(
+                    "listings.messages", jsonBody);
+        } catch (AmqpException ex) {
+            messageRepository.delete(message);
+
+            throw new BrokerUnavailableException(
+                    "RabbitMQ is unavailable. Please try again later.",
+                    ex);
+        }
 
         return new MessageResponseDto(
                 message.getMessageId(),
