@@ -93,7 +93,7 @@ public class MessageServiceImpl implements MessageService {
                         .truncatedTo(ChronoUnit.MICROS));
 
         String jsonBody = jsonMapper.writeValueAsString(
-                toMqMessage(message));
+                MqMessage.fromEntity(message));
 
         messageRepository.saveAndFlush(message);
 
@@ -148,21 +148,6 @@ public class MessageServiceImpl implements MessageService {
     }
 
     // --------------------- Mapping -----------------
-
-    /**
-     * Converts a message entity into the shared
-     * producer-consumer wire contract.
-     */
-    private MqMessage toMqMessage(MessageEntity message) {
-        return new MqMessage(
-                message.getMessageId(),
-                message.getListingId(),
-                message.getFromUserId(),
-                message.getToUserId(),
-                message.getInReplyToMessageId(),
-                message.getBody(),
-                message.getSentAt());
-    }
 
     private MessageThreadDto toThreadDto(MessageEntity message) {
         return new MessageThreadDto(

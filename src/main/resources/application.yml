@@ -78,14 +78,22 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
 
+
 # ---------------- Application properties ----------------
 listings:
   # default active version (fallback) - see exercise.md Step 6
   api:
     default-version: V1
     supported-versions: V1,V2
+
   # GPS enrichment (Nominatim) - see exercise.md Step 7
   geo:
     enabled: true
     endpoint: "https://nominatim.openstreetmap.org"
     timeout-ms: 3000
+
+  # Messaging - Transactional Outbox
+  messaging:
+    outbox:
+      interval-ms: ${LISTINGS_MESSAGING_OUTBOX_INTERVAL_MS:5000}
+
