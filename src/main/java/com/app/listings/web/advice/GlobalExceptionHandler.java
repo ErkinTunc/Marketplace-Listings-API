@@ -14,6 +14,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.accept.InvalidApiVersionException;
+import com.app.listings.messaging.exception.InvalidMessageException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -58,14 +59,29 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         Map<String, String> fields = new LinkedHashMap<>();
 
-        ex.getBindingResult().getFieldErrors().forEach(fe ->
-                fields.put(fe.getField(), fe.getDefaultMessage()));
+        ex.getBindingResult().getFieldErrors().forEach(fe -> fields.put(fe.getField(), fe.getDefaultMessage()));
 
         problem.setProperty("fields", fields);
 
         return handleExceptionInternal(
                 ex, problem, headers,
                 HttpStatus.UNPROCESSABLE_ENTITY, request);
+    }
+
+    /**
+     * Maps conversation business rule violations to HTTP 422
+     * using the existing field-level validation error contract.
+     */
+    @ExceptionHandler(InvalidMessageException.class)
+    public ProblemDetail handleInvalidMessage(InvalidMessageException ex) {
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                ex.getMessage());
+
+        problem.setProperty("fields", ex.getFields());
+
+        return problem;
     }
 
     // ------------- Specific Exception Handlers -------------------
@@ -110,7 +126,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 ex.getMessage());
 
-        problem.setProperty("availableVersions", new String[]{"V1", "V2"});
+        problem.setProperty("availableVersions", new String[] { "V1", "V2" });
 
         return problem;
     }
