@@ -27,10 +27,12 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import com.app.listings.messaging.exception.BrokerUnavailableException;
+import org.springframework.amqp.AmqpException;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -151,6 +153,38 @@ class MessageServiceTest {
                         LISTING_ID, BUYER_ID, null, BODY));
 
         verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    @DisplayName("Should delete the message when publication fails")
+    void shouldDeleteMessageWhenPublicationFails() {
+
+        // Arrange
+        stubRecipientResolution();
+
+        doThrow(new AmqpException("Broker unavailable"))
+                .when(rabbitTemplate)
+                .convertAndSend(eq("listings.messages"), anyString());
+
+        // Act
+        assertThrows(
+                BrokerUnavailableException.class,
+                () -> service.send(
+                        LISTING_ID, BUYER_ID, null, BODY));
+
+        // Assert
+        ArgumentCaptor<MessageEntity> captor = ArgumentCaptor.forClass(MessageEntity.class);
+
+        InOrder order = inOrder(messageRepository, rabbitTemplate);
+
+        order.verify(messageRepository)
+                .saveAndFlush(captor.capture());
+
+        order.verify(rabbitTemplate)
+                .convertAndSend(eq("listings.messages"), anyString());
+
+        order.verify(messageRepository)
+                .delete(captor.getValue());
     }
 
     // ------------- Message Validation Tests -------------------

@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.accept.InvalidApiVersionException;
 import com.app.listings.messaging.exception.InvalidMessageException;
+import com.app.listings.messaging.exception.BrokerUnavailableException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -130,6 +131,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         return problem;
     }
+
+    /**
+     * Maps broker unavailability to HTTP 503.
+     */
+    @ExceptionHandler(BrokerUnavailableException.class)
+    public ProblemDetail handleBrokerUnavailable(
+            BrokerUnavailableException ex) {
+
+        return ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ex.getMessage());
+    }
+
     // ------------- Fallback Exception Handler -------------------
 
     /**
