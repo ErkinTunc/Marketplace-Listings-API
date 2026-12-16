@@ -197,6 +197,58 @@ class MessageRepositoryTest {
         assertThat(messages).isEmpty();
     }
 
+    // --------------------- Status Management Tests -----------------
+
+    @Test
+    @DisplayName("Should mark only pending messages as sent")
+    void shouldMarkOnlyPendingMessagesAsSent() {
+
+        // Arrange
+        User seller = createUser("seller");
+        User buyer = createUser("buyer");
+        Listing listing = createListing(seller);
+
+        MessageEntity pending = messageRepository.save(
+                newMessage(listing, buyer, seller, SENT_AT)
+                        .withStatus(MessageStatus.PENDING));
+
+        MessageEntity delivered = messageRepository.save(
+                newMessage(listing, buyer, seller, SENT_AT)
+                        .withStatus(MessageStatus.DELIVERED)
+                        .withDeliveredAt(SENT_AT.plusSeconds(1)));
+
+        flushAndClear();
+
+        // Act
+        int updated = messageRepository.markSentIfPending(
+                pending.getMessageId());
+
+        int repeated = messageRepository.markSentIfPending(
+                pending.getMessageId());
+
+        int ignored = messageRepository.markSentIfPending(
+                delivered.getMessageId());
+
+        entityManager.clear();
+
+        // Assert
+        assertThat(updated).isEqualTo(1);
+        assertThat(repeated).isZero();
+        assertThat(ignored).isZero();
+
+        assertThat(messageRepository
+                .findByMessageId(pending.getMessageId())
+                .orElseThrow()
+                .getStatus())
+                .isEqualTo(MessageStatus.SENT);
+
+        assertThat(messageRepository
+                .findByMessageId(delivered.getMessageId())
+                .orElseThrow()
+                .getStatus())
+                .isEqualTo(MessageStatus.DELIVERED);
+    }
+
     // ------------- User Fixtures -------------------
 
     private User createUser(String username) {

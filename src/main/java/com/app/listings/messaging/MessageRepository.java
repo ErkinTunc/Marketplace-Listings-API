@@ -5,6 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,4 +45,23 @@ public interface MessageRepository
     List<MessageEntity> findParticipantMessages(
             @Param("listingId") Long listingId,
             @Param("callerId") Long callerId);
+
+    // --------------------- Status Management -----------------
+
+    /**
+     * Transitions a message from PENDING to SENT without
+     * overwriting a status already updated by the consumer.
+     *
+     * @return the number of updated rows
+     */
+    @Modifying
+    @Transactional
+    @Query("""
+            UPDATE MessageEntity m
+            SET m.status = com.app.listings.messaging.MessageStatus.SENT
+            WHERE m.messageId = :messageId
+              AND m.status = com.app.listings.messaging.MessageStatus.PENDING
+            """)
+    int markSentIfPending(@Param("messageId") UUID messageId);
+
 }
