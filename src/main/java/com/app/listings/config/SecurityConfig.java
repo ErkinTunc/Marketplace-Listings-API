@@ -112,6 +112,10 @@ public class SecurityConfig {
                         "/swagger-ui.html")
                 .permitAll()
 
+                // Authenticated conversation endpoints
+                .requestMatchers("/listings/*/messages")
+                .authenticated()
+
                 // Public listing reads
                 .requestMatchers(HttpMethod.GET, "/listings", "/listings/**")
                 .permitAll()

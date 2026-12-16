@@ -39,6 +39,7 @@ volumes:
   listings-logs:
     name: middleware-logs   # explicit global name so the Monitoring TP's
                             # Alloy (a separate compose project) mounts the SAME volume
+  rabbit-data:
 
 services:
 
@@ -130,6 +131,31 @@ services:
     ports:
       - "8082:8080"     # host:internal
     networks: [middleware]
+
+  
+  # ---------------- RabbitMQ ----------------
+
+  rabbitmq:
+    image: rabbitmq:4.2-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_HOST: "rabbitmq"
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-listings}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-listings}
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    volumes:
+      - rabbit-data:/var/lib/rabbitmq
+    networks: [middleware]
+    healthcheck:
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 
 # ------------------------------------------------------------------
 #  OPTIONAL FOLLOW-UP SERVICES (enable ONE at a time, never both)
