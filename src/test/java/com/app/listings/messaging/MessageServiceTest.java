@@ -85,11 +85,14 @@ class MessageServiceTest {
     // ------------- Message Publication Tests -------------------
 
     @Test
-    @DisplayName("Should persist a message before publishing it")
+    @DisplayName("Should persist a pending message before publishing it")
     void shouldPersistBeforePublishing() {
 
         // Arrange
         stubRecipientResolution();
+
+        when(messageRepository.markSentIfPending(any(UUID.class)))
+                .thenReturn(1);
 
         // Act
         MessageResponseDto response = service.send(
@@ -100,8 +103,7 @@ class MessageServiceTest {
 
         ArgumentCaptor<String> jsonCaptor = ArgumentCaptor.forClass(String.class);
 
-        InOrder order = inOrder(
-                messageRepository, rabbitTemplate);
+        InOrder order = inOrder(messageRepository, rabbitTemplate);
 
         order.verify(messageRepository)
                 .saveAndFlush(entityCaptor.capture());
@@ -113,6 +115,9 @@ class MessageServiceTest {
 
         MessageEntity saved = entityCaptor.getValue();
 
+        order.verify(messageRepository)
+                .markSentIfPending(saved.getMessageId());
+
         MqMessage published = jsonMapper.readValue(
                 jsonCaptor.getValue(), MqMessage.class);
 
@@ -123,7 +128,7 @@ class MessageServiceTest {
                 .isEqualTo(MessageStatus.SENT);
 
         assertThat(saved.getStatus())
-                .isEqualTo(MessageStatus.SENT);
+                .isEqualTo(MessageStatus.PENDING);
 
         assertThat(published.messageId())
                 .isEqualTo(saved.getMessageId());
@@ -134,6 +139,8 @@ class MessageServiceTest {
         assertThat(published.body()).isEqualTo(BODY);
         assertThat(published.sentAt()).isEqualTo(saved.getSentAt());
         assertThat(published.inReplyToMessageId()).isNull();
+
+        verifyNoMoreInteractions(messageRepository);
     }
 
     @Test
@@ -156,8 +163,8 @@ class MessageServiceTest {
     }
 
     @Test
-    @DisplayName("Should delete the message when publication fails")
-    void shouldDeleteMessageWhenPublicationFails() {
+    @DisplayName("Should keep the message pending when publication fails")
+    void shouldKeepMessagePendingWhenPublicationFails() {
 
         // Arrange
         stubRecipientResolution();
@@ -167,10 +174,8 @@ class MessageServiceTest {
                 .convertAndSend(eq("listings.messages"), anyString());
 
         // Act
-        assertThrows(
-                BrokerUnavailableException.class,
-                () -> service.send(
-                        LISTING_ID, BUYER_ID, null, BODY));
+        MessageResponseDto response = service.send(
+                LISTING_ID, BUYER_ID, null, BODY);
 
         // Assert
         ArgumentCaptor<MessageEntity> captor = ArgumentCaptor.forClass(MessageEntity.class);
@@ -183,8 +188,18 @@ class MessageServiceTest {
         order.verify(rabbitTemplate)
                 .convertAndSend(eq("listings.messages"), anyString());
 
-        order.verify(messageRepository)
-                .delete(captor.getValue());
+        MessageEntity saved = captor.getValue();
+
+        assertThat(response.messageId())
+                .isEqualTo(saved.getMessageId());
+
+        assertThat(response.status())
+                .isEqualTo(MessageStatus.PENDING);
+
+        assertThat(saved.getStatus())
+                .isEqualTo(MessageStatus.PENDING);
+
+        verifyNoMoreInteractions(messageRepository);
     }
 
     // ------------- Message Validation Tests -------------------

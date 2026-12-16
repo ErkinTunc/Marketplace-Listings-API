@@ -14,7 +14,6 @@ import com.app.listings.messaging.dto.MessageThreadDto;
 
 import org.springframework.transaction.annotation.Transactional;
 
-import com.app.listings.messaging.exception.BrokerUnavailableException;
 import org.springframework.amqp.AmqpException;
 
 import java.util.List;
@@ -59,11 +58,8 @@ public class MessageServiceImpl implements MessageService {
     // --------------------- Message Submission -----------------
 
     /**
-     * Persists the message before publishing its JSON envelope.
-     *
-     * This method intentionally does not open a transaction
-     * around both operations. The repository transaction must
-     * complete before RabbitMQ publication.
+     * Persists the message as PENDING before attempting publication.
+     * If the broker is unavailable, the message remains pending.
      */
     @Override
     public MessageResponseDto send(
@@ -92,7 +88,7 @@ public class MessageServiceImpl implements MessageService {
                 .withToUserId(recipientId)
                 .withInReplyToMessageId(replyId)
                 .withBody(body)
-                .withStatus(MessageStatus.SENT)
+                .withStatus(MessageStatus.PENDING)
                 .withSentAt(Instant.now()
                         .truncatedTo(ChronoUnit.MICROS));
 
@@ -105,16 +101,17 @@ public class MessageServiceImpl implements MessageService {
             rabbitTemplate.convertAndSend(
                     "listings.messages", jsonBody);
         } catch (AmqpException ex) {
-            messageRepository.delete(message);
-
-            throw new BrokerUnavailableException(
-                    "RabbitMQ is unavailable. Please try again later.",
-                    ex);
+            return new MessageResponseDto(
+                    message.getMessageId(),
+                    MessageStatus.PENDING);
         }
+
+        messageRepository.markSentIfPending(
+                message.getMessageId());
 
         return new MessageResponseDto(
                 message.getMessageId(),
-                message.getStatus());
+                MessageStatus.SENT);
     }
 
     // --------------------- Conversation Retrieval -----------------
